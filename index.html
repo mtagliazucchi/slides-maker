@@ -124,7 +124,11 @@ select { padding-right: 6px; }
 .thumbs { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--ui-panel); border-right: 1px solid var(--ui-line); min-height: 0; }
 .thumb-list { display: flex; flex-direction: column; gap: 10px; }
 .thumb { display: flex; gap: 6px; align-items: flex-start; padding: 5px; border-radius: 9px; border: 2px solid transparent; cursor: pointer; flex: none; }
+.thumb { position: relative; }
 .thumb:hover { background: var(--ui-bg); }
+.thumb .tx { z-index: 3; cursor: pointer; position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; line-height: 18px; text-align: center; border-radius: 50%; background: var(--ui-panel); border: 1px solid var(--ui-line); color: var(--ui-muted); font-size: 14px; opacity: 0; transition: opacity .12s; }
+.thumb:hover .tx, .thumb:focus-visible .tx, .thumb.on .tx { opacity: 1; }
+.thumb .tx:hover { background: #c0392b; border-color: #c0392b; color: #fff; }
 .thumb.on { border-color: var(--ui-accent); background: var(--ui-sel); }
 .thumb.over { border-color: var(--ui-ink); border-style: dashed; }
 .tn { width: 14px; text-align: right; font-size: 11px; color: var(--ui-muted); padding-top: 2px; font-variant-numeric: tabular-nums; }
@@ -140,6 +144,12 @@ select { padding-right: 6px; }
 .stage.present .exit { display: block; }
 .stage.present:hover .exit, .exit:focus-visible { opacity: 1; }
 .transport { display: flex; align-items: center; gap: 12px; color: var(--ui-muted); height: 40px; flex: none; }
+.transport .hint { margin-left: 12px; font-size: 12.5px; }
+@media (max-width: 900px) { .transport .hint { display: none; } }
+#stage .deck .hot { outline: 2px dashed var(--ui-accent); outline-offset: 4px; cursor: text; }
+.stage.present .hot { outline: 0; cursor: default; }
+.inline-edit { position: fixed; z-index: 300; box-sizing: border-box; min-height: 44px; resize: none; overflow: auto; font: 14px/1.5 'JetBrains Mono', ui-monospace, monospace; color: var(--ui-ink); background: var(--ui-field); border: 2px solid var(--ui-accent); border-radius: 8px; padding: 8px 10px; box-shadow: 0 10px 30px rgba(0,0,0,.28); tab-size: 2; }
+body.drop-on::after { content: 'Rilascia il file per aprirlo'; position: fixed; inset: 12px; z-index: 400; display: flex; align-items: center; justify-content: center; font-size: 22px; color: var(--ui-ink); background: rgba(236,238,234,.88); border: 3px dashed var(--ui-accent); border-radius: 14px; pointer-events: none; }
 .transport .count { min-width: 90px; text-align: center; font-variant-numeric: tabular-nums; }
 
 .panel > * { flex-shrink: 0; }
@@ -276,6 +286,9 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
           <option value="inchiostro">Inchiostro</option>
         </select>
       </label>
+      <button class="btn" id="btnNew" type="button" title="Inizia una presentazione vuota">Nuova</button>
+      <button class="btn" id="btnOpen" type="button" title="Apri un file .html esportato da Quadro, oppure un .json">Apri…</button>
+      <input type="file" id="fileDeck" accept=".html,.htm,.json,text/html,application/json" hidden>
       <button class="btn" id="btnData" type="button">Salva e carica</button>
       <button class="btn" id="btnExport" type="button">Esporta</button>
       <button class="btn primary" id="btnPresent" type="button">Presenta</button>
@@ -295,6 +308,7 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
         <button class="btn sm" id="btnPrev" type="button" aria-label="Slide precedente">←</button>
         <span class="count" id="count">1 / 1</span>
         <button class="btn sm" id="btnNext" type="button" aria-label="Slide successiva">→</button>
+        <span class="hint">Clicca un testo sulla slide per modificarlo</span>
       </div>
     </section>
     <aside class="panel" aria-label="Modifica slide">
@@ -374,6 +388,16 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
     </div>
   </div>
 </div>
+<div class="overlay" id="newDlg" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="newTitle">
+    <h2 id="newTitle">Nuova presentazione</h2>
+    <p>La presentazione attuale viene sostituita da una vuota, con una sola slide, e le immagini caricate vengono tolte. Prima di continuare salvala con <b>Esporta</b> (HTML) o con <b>Salva e carica</b>, se ti serve. Dopo la creazione hai qualche secondo per annullare.</p>
+    <div class="row">
+      <button class="btn primary" id="newOk" type="button">Crea presentazione vuota</button>
+      <button class="btn" id="newCancel" type="button" style="margin-left:auto">Annulla</button>
+    </div>
+  </div>
+</div>
 <div class="overlay" id="expDlg" hidden>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="expTitle">
     <h2 id="expTitle">Esporta</h2>
@@ -389,7 +413,7 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
 </div>
 <div id="toastHost"></div>
 
-<script type="application/json" id="demo">{"title": "Guida a Quadro", "theme": "carta", "slides": [{"va": "center", "md": "# Guida a Quadro {#titolo}\n\nCome scrivere, animare e illustrare le slide {.muted #sottotitolo}\n\n**Nome Cognome**, Nome Cognome {#autori}\n\nIstituto o ente, città, data {.muted #ente}"}, {"md": "## Come si scrive una slide\n\n+ Un `#` all'inizio della riga fa un **titolo**\n+ Un `-` o un `+` fa un elenco; il `+` compare un punto alla volta\n+ Le formule si scrivono in LaTeX: $E = mc^2$ nel testo, oppure a blocco\n+ Le slide seguenti mostrano colori, titolo, temi, animazioni e immagini\n\n$$\n\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}\n$$ {#formula}"}, {"md": "## Grassetto, corsivo e colori\n\n:::cols\n**grassetto** e *corsivo*\n\n==testo evidenziato==\n\n[testo rosso]{.red}, [verde]{.green}, [blu]{.blue}, [arancione]{.orange}\n\n[un colore a scelta]{c=#c2255c}\n\n[piccolo]{.small} e [grande]{.big}\n|||\n```\n**grassetto** e *corsivo*\n\n==testo evidenziato==\n\n[testo rosso]{.red}\n[verde]{.green} [blu]{.blue}\n\n[un colore a scelta]{c=#c2255c}\n\n[piccolo]{.small} [grande]{.big}\n```\n:::\n\nAltri colori pronti: `accent`, `orange`, `muted`. {.muted}"}, {"md": "## Titolo, autori e loghi\n\n:::cols\n+ Carica i loghi con **Carica PNG o PDF** nel pannello a destra\n+ Gli autori sono paragrafi normali sotto il sottotitolo\n+ Metti i loghi in un blocco `:::logos`: restano in fila, alti uguali\n+ Per un logo nell'angolo in alto a destra usa la classe `logo`\n|||\n```\n# Titolo {#titolo}\n\nSottotitolo {.muted}\n\n**Nome Cognome**, Nome Cognome\n\nIstituto, città, data {.muted}\n\n:::logos\n![](asset:logo-1)\n![](asset:logo-2)\n:::\n```\n:::"}, {"md": "## Cambiare tema\n\nIn alto a destra il menu **Tema** cambia l'aspetto di tutta la presentazione. Ce ne sono tre pronti:\n\n+ **Carta**: sfondo chiaro, adatto a proiettori e stampe\n+ **Lavagna**: verde scuro con testo color gesso\n+ **Inchiostro**: blu scuro con accenti chiari\n\nColori, titoli e riquadri seguono il tema da soli. Per una sola slide usa **Sfondo: Contrasto** nel pannello Slide. {.muted}"}, {"md": "## Posizionare testo e figure\n\n:::steps {w=620}\n+ Aggiungi `{x=… y=… w=…}` a fine riga\n+ I numeri sono pixel su una slide di 1280 × 720\n+ `x` e `y` sono l'angolo in alto a sinistra, `w` è la larghezza\n+ Vale per paragrafi, riquadri, formule e immagini\n+ Con `{.right}` o `{.centered}` allinei il testo\n:::\n\n:::box {x=760 y=210 w=420}\nQuesto riquadro è a **x=760, y=210**.\n:::\n\nQuesto testo è a x=760, y=420. {x=760 y=420 w=420 .muted .right}"}, {"md": "## Frecce tra gli elementi\n\n:::box {#a x=90 y=200 w=340}\n**Elemento A**\n:::\n\n:::box {#b x=850 y=200 w=340}\n**Elemento B**\n:::\n\n@arrow a -> b \"da A a B\" {.accent}\n@arrow a:b <- b:b {.red .curve .dashed}\n\nDai un nome con `{#a}`, poi scrivi `@arrow a -> b \"testo\" {.red .curve}`. {x=90 y=420 w=1100}\n\nLati: `a:t` `a:b` `a:l` `a:r`. Stili: `.red` `.green` `.blue` `.orange` `.curve` `.dashed` `.thick`. Versi: `->` `<-` `<->` `--`. {.muted x=90 y=540 w=1100}"}, {"md": "## Frecce su equazioni e figure\n\n$$\nE = \\htmlData{id=massa}{m}\\,\\htmlData{id=luce}{c^2}\n$$ {#eq x=470 y=180 .big}\n\n:::box {#etichetta x=90 y=380 w=380}\nLa **massa** a riposo\n:::\n\n:::box {#etichetta2 x=810 y=380 w=380}\nIl quadrato della **velocità** della luce\n:::\n\n@arrow etichetta -> massa {.red .curve}\n@arrow etichetta2 -> luce {.green .curve}\n\n`\\htmlData{id=massa}{m}` nomina un pezzo dell'equazione, `{#fig}` una figura, `640,300` un punto. {.muted x=90 y=560 w=1100}"}, {"md": "# Anima gli elementi {#titolo}\n\nQuesto paragrafo ha il nome **testo**. {#testo}\n\n:::box {#riquadro}\nQuesto riquadro ha il nome **riquadro**.\n:::\n\nClicca la slide successiva nell'elenco a sinistra, oppure premi → {.muted #aiuto}"}, {"anim": true, "md": "# Anima gli elementi {#titolo .small}\n\n:::cols\nQuesto paragrafo ha il nome **testo**. {#testo}\n|||\n:::box {#riquadro}\nLo stesso nome: il riquadro si sposta e si ridimensiona.\n:::\n:::"}, {"anim": true, "va": "center", "md": "# Anima gli elementi {#titolo .small}\n\n:::box {#riquadro .fill}\nCon la classe `fill` cambia anche il colore.\n:::"}, {"md": "## Come funzionano le animazioni\n\n+ Dai a un elemento un nome con `{#nome}` a fine riga\n+ Usa lo stesso nome su due slide consecutive\n+ Sulla seconda attiva **Anima dalla slide precedente** nel pannello\n+ Posizione, dimensione e colore passano da uno stato all'altro\n+ Gli elementi senza un nome in comune compaiono e spariscono in dissolvenza\n+ Un titolo diventa più piccolo con `{#titolo .small}` sulla slide dopo\n+ Anche il testo colorato si muove: `[parola]{#nome .red}`"}, {"md": "## Altri effetti a passi\n\n+ Compare dal basso {.fade-up}\n+ Compare da destra {.fade-left}\n+ Si ingrandisce {.grow}\n+ Si colora di rosso {.highlight-red}\n\nOgni voce con `+` è un passo. Aggiungi una di queste classi in fondo alla riga: `fade-up`, `fade-left`, `grow`, `highlight-red`, `strike`. {.muted}"}, {"bg": "inverse", "va": "center", "md": "## Immagini e PDF {#h}\n\n:::cols\nNel pannello a destra premi **Carica PNG o PDF**.\n\nPoi clicca la miniatura per inserirla nella slide. Un PDF diventa una miniatura per pagina, e puoi creare una slide per ciascuna.\n|||\nDopo l'immagine puoi scrivere delle classi:\n\n```\n![](asset:nome) {#img .half}\n```\n\n`half` e `third` la riducono, `center` la centra.\n:::"}, {"md": "## Esportare\n\n+ Il pulsante **Esporta** in alto apre la finestra di esportazione\n+ **PDF**: una pagina per slide, come appare nel palco\n+ **HTML**: un file solo, con animazioni e passi, apribile anche senza rete\n+ Per un PDF con testo selezionabile apri l'HTML con `?print-pdf` e stampa dal browser\n+ Il browser chiede una conferma prima di salvare il file"}]}</script>
+<script type="application/json" id="demo">{"title": "Guida a Quadro", "theme": "carta", "slides": [{"va": "center", "md": "# Guida a Quadro {#titolo}\n\nCome scrivere, animare e illustrare le slide {.muted #sottotitolo}\n\n**Nome Cognome**, Nome Cognome {#autori}\n\nIstituto o ente, città, data {.muted #ente}"}, {"md": "## Come si scrive una slide\n\n+ Un `#` all'inizio della riga fa un **titolo**\n+ Un `-` o un `+` fa un elenco; il `+` compare un punto alla volta\n+ Le formule si scrivono in LaTeX: $E = mc^2$ nel testo, oppure a blocco\n+ Clicca un testo sulla slide per modificarlo lì (Ctrl+Invio chiude, Esc annulla)\n+ Le slide seguenti mostrano colori, titolo, temi, animazioni e immagini\n\n$$\n\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}\n$$ {#formula}"}, {"md": "## Grassetto, corsivo e colori\n\n:::cols\n**grassetto** e *corsivo*\n\n==testo evidenziato==\n\n[testo rosso]{.red}, [verde]{.green}, [blu]{.blue}, [arancione]{.orange}\n\n[un colore a scelta]{c=#c2255c}\n\n[piccolo]{.small} e [grande]{.big}\n|||\n```\n**grassetto** e *corsivo*\n\n==testo evidenziato==\n\n[testo rosso]{.red}\n[verde]{.green} [blu]{.blue}\n\n[un colore a scelta]{c=#c2255c}\n\n[piccolo]{.small} [grande]{.big}\n```\n:::\n\nAltri colori pronti: `accent`, `orange`, `muted`. {.muted}"}, {"md": "## Titolo, autori e loghi\n\n:::cols\n+ Carica i loghi con **Carica PNG o PDF** nel pannello a destra\n+ Gli autori sono paragrafi normali sotto il sottotitolo\n+ Metti i loghi in un blocco `:::logos`: restano in fila, alti uguali\n+ Per un logo nell'angolo in alto a destra usa la classe `logo`\n|||\n```\n# Titolo {#titolo}\n\nSottotitolo {.muted}\n\n**Nome Cognome**, Nome Cognome\n\nIstituto, città, data {.muted}\n\n:::logos\n![](asset:logo-1)\n![](asset:logo-2)\n:::\n```\n:::"}, {"md": "## Cambiare tema\n\nIn alto a destra il menu **Tema** cambia l'aspetto di tutta la presentazione. Ce ne sono tre pronti:\n\n+ **Carta**: sfondo chiaro, adatto a proiettori e stampe\n+ **Lavagna**: verde scuro con testo color gesso\n+ **Inchiostro**: blu scuro con accenti chiari\n\nColori, titoli e riquadri seguono il tema da soli. Per una sola slide usa **Sfondo: Contrasto** nel pannello Slide. {.muted}"}, {"md": "## Posizionare testo e figure\n\n:::steps {w=620}\n+ Aggiungi `{x=… y=… w=…}` a fine riga\n+ I numeri sono pixel su una slide di 1280 × 720\n+ `x` e `y` sono l'angolo in alto a sinistra, `w` è la larghezza\n+ Vale per paragrafi, riquadri, formule e immagini\n+ Con `{.right}` o `{.centered}` allinei il testo\n:::\n\n:::box {x=760 y=210 w=420}\nQuesto riquadro è a **x=760, y=210**.\n:::\n\nQuesto testo è a x=760, y=420. {x=760 y=420 w=420 .muted .right}"}, {"md": "## Frecce tra gli elementi\n\n:::box {#a x=90 y=200 w=340}\n**Elemento A**\n:::\n\n:::box {#b x=850 y=200 w=340}\n**Elemento B**\n:::\n\n@arrow a -> b \"da A a B\" {.accent}\n@arrow a:b <- b:b {.red .curve .dashed}\n\nDai un nome con `{#a}`, poi scrivi `@arrow a -> b \"testo\" {.red .curve}`. {x=90 y=420 w=1100}\n\nLati: `a:t` `a:b` `a:l` `a:r`. Stili: `.red` `.green` `.blue` `.orange` `.curve` `.dashed` `.thick`. Versi: `->` `<-` `<->` `--`. {.muted x=90 y=540 w=1100}"}, {"md": "## Frecce su equazioni e figure\n\n$$\nE = \\htmlData{id=massa}{m}\\,\\htmlData{id=luce}{c^2}\n$$ {#eq x=470 y=180 .big}\n\n:::box {#etichetta x=90 y=380 w=380}\nLa **massa** a riposo\n:::\n\n:::box {#etichetta2 x=810 y=380 w=380}\nIl quadrato della **velocità** della luce\n:::\n\n@arrow etichetta -> massa {.red .curve}\n@arrow etichetta2 -> luce {.green .curve}\n\n`\\htmlData{id=massa}{m}` nomina un pezzo dell'equazione, `{#fig}` una figura, `640,300` un punto. {.muted x=90 y=560 w=1100}"}, {"md": "# Anima gli elementi {#titolo}\n\nQuesto paragrafo ha il nome **testo**. {#testo}\n\n:::box {#riquadro}\nQuesto riquadro ha il nome **riquadro**.\n:::\n\nClicca la slide successiva nell'elenco a sinistra, oppure premi → {.muted #aiuto}"}, {"anim": true, "md": "# Anima gli elementi {#titolo .small}\n\n:::cols\nQuesto paragrafo ha il nome **testo**. {#testo}\n|||\n:::box {#riquadro}\nLo stesso nome: il riquadro si sposta e si ridimensiona.\n:::\n:::"}, {"anim": true, "va": "center", "md": "# Anima gli elementi {#titolo .small}\n\n:::box {#riquadro .fill}\nCon la classe `fill` cambia anche il colore.\n:::"}, {"md": "## Come funzionano le animazioni\n\n+ Dai a un elemento un nome con `{#nome}` a fine riga\n+ Usa lo stesso nome su due slide consecutive\n+ Sulla seconda attiva **Anima dalla slide precedente** nel pannello\n+ Posizione, dimensione e colore passano da uno stato all'altro\n+ Gli elementi senza un nome in comune compaiono e spariscono in dissolvenza\n+ Un titolo diventa più piccolo con `{#titolo .small}` sulla slide dopo\n+ Anche il testo colorato si muove: `[parola]{#nome .red}`"}, {"md": "## Altri effetti a passi\n\n+ Compare dal basso {.fade-up}\n+ Compare da destra {.fade-left}\n+ Si ingrandisce {.grow}\n+ Si colora di rosso {.highlight-red}\n\nOgni voce con `+` è un passo. Aggiungi una di queste classi in fondo alla riga: `fade-up`, `fade-left`, `grow`, `highlight-red`, `strike`. {.muted}"}, {"bg": "inverse", "va": "center", "md": "## Immagini e PDF {#h}\n\n:::cols\nNel pannello a destra premi **Carica PNG o PDF**.\n\nPoi clicca la miniatura per inserirla nella slide. Un PDF diventa una miniatura per pagina, e puoi creare una slide per ciascuna.\n|||\nDopo l'immagine puoi scrivere delle classi:\n\n```\n![](asset:nome) {#img .half}\n```\n\n`half` e `third` la riducono, `center` la centra.\n:::"}, {"md": "## Esportare\n\n+ Il pulsante **Esporta** in alto apre la finestra di esportazione\n+ **PDF**: una pagina per slide, come appare nel palco\n+ **HTML**: un file solo, con animazioni e passi, apribile anche senza rete\n+ Per un PDF con testo selezionabile apri l'HTML con `?print-pdf` e stampa dal browser\n+ Un HTML esportato si riapre con **Apri…** (o trascinandolo sulla pagina) per continuare a modificarlo\n+ Il browser chiede una conferma prima di salvare il file"}]}</script>
 <script>window.QUADRO_CFG = { pdfjs: "vendor/pdf.min.js", pdfWorker: "vendor/pdf.worker.min.js", html2canvas: "vendor/html2canvas.min.js", standalone: true };</script>
 <script src="vendor/reveal.js"></script>
 <script src="vendor/katex.min.js"></script>
@@ -399,8 +423,11 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
    ```lang blocchi di codice, > citazione, :::nome {#id .classe} ... ::: contenitori,
    :::cols con ||| tra le colonne, righe che iniziano con < passano come HTML.
    Attributi a fine riga: {#id .classe}  ->  data-id e class. */
-function mdRender(src, assets) {
+function mdRender(src, assets, opts) {
   assets = assets || {};
+  const L = !!(opts && opts.lines);
+  // con opts.lines ogni blocco riceve data-l="prima-ultima": le righe del testo da cui nasce (serve a modificare cliccando)
+  const mk = (h, a, b) => (L ? h.replace(/^<([a-zA-Z][a-zA-Z0-9]*)/, '<$1 data-l="' + a + '-' + b + '"') : h);
   const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const escA = s => esc(s).replace(/"/g, '&quot;');
   const attrs = (a, base) => {
@@ -446,45 +473,47 @@ function mdRender(src, assets) {
   const CLOSE = /^:::\s*$/;
   const SPECIAL = /^(@arrow|!\[|#{1,3}\s|\s*([-*+]|\d+\.)\s|:::|\$\$|```|\s*<|>\s?)/;
 
-  function blocks(lines) {
+  function blocks(lines, idx) {
     const out = [];
-    let i = 0, m;
+    let i = 0, m, s0;
     while (i < lines.length) {
       const l = lines[i];
       if (!l.trim()) { i++; continue; }
+      s0 = i;
 
       if ((m = l.match(/^```(\w*)\s*$/))) {
         const buf = [];
         i++;
         while (i < lines.length && !/^```\s*$/.test(lines[i])) buf.push(lines[i++]);
         i++;
-        out.push(`<pre><code class="lang-${esc(m[1])}">${esc(buf.join('\n'))}</code></pre>`);
+        out.push(mk(`<pre><code class="lang-${esc(m[1])}">${esc(buf.join('\n'))}</code></pre>`, idx[s0], idx[Math.min(i, lines.length) - 1]));
         continue;
       }
 
       if ((m = l.match(OPEN))) {
         const name = m[1], at = m[2] || '';
-        const buf = [];
+        const buf = [], bi = [];
         let depth = 1;
         i++;
         while (i < lines.length) {
           if (OPEN.test(lines[i])) depth++;
           else if (CLOSE.test(lines[i])) { depth--; if (depth === 0) break; }
-          buf.push(lines[i++]);
+          buf.push(lines[i]); bi.push(idx[i]); i++;
         }
         i++;
+        const e0 = idx[Math.min(i, lines.length) - 1];
         if (name === 'cols') {
-          const cols = [[]];
+          const cols = [{ l: [], i: [] }];
           let d = 0;
-          buf.forEach(x => {
+          buf.forEach((x, k) => {
             if (OPEN.test(x)) d++;
             else if (CLOSE.test(x)) d--;
-            if (d === 0 && /^\|\|\|\s*$/.test(x)) cols.push([]);
-            else cols[cols.length - 1].push(x);
+            if (d === 0 && /^\|\|\|\s*$/.test(x)) cols.push({ l: [], i: [] });
+            else { cols[cols.length - 1].l.push(x); cols[cols.length - 1].i.push(bi[k]); }
           });
-          out.push(`<div${attrs(at, 'cols')}>` + cols.map(c => `<div class="col">${blocks(c)}</div>`).join('') + '</div>');
+          out.push(mk(`<div${attrs(at, 'cols')}>` + cols.map(c => `<div class="col">${blocks(c.l, c.i)}</div>`).join('') + '</div>', idx[s0], e0));
         } else {
-          out.push(`<div${attrs(at, name)}>${blocks(buf)}</div>`);
+          out.push(mk(`<div${attrs(at, name)}>${blocks(buf, bi)}</div>`, idx[s0], e0));
         }
         continue;
       }
@@ -500,7 +529,7 @@ function mdRender(src, assets) {
         }
         i = j + 1;
         const mm = buf.match(/^\$\$([\s\S]*?)\$\$\s*(?:\{([^}]*)\})?\s*$/);
-        out.push(mm ? `<div${attrs(mm[2], 'math')}>${tex(mm[1].trim(), true)}</div>` : `<p>${inline(buf)}</p>`);
+        out.push(mk(mm ? `<div${attrs(mm[2], 'math')}>${tex(mm[1].trim(), true)}</div>` : `<p>${inline(buf)}</p>`, idx[s0], idx[Math.min(j, lines.length - 1)]));
         continue;
       }
 
@@ -521,16 +550,16 @@ function mdRender(src, assets) {
       if ((m = l.match(/^!\[([^\]]*)\]\(([^)\s]+)\)\s*(?:\{([^}]*)\})?\s*$/))) {
         const ref = m[2].replace(/^asset:/, '');
         const url = m[2].startsWith('asset:') ? assets[ref] : m[2];
-        out.push(url
+        out.push(mk(url
           ? `<img src="${esc(url)}" alt="${esc(m[1])}"${attrs(m[3])}>`
-          : `<div class="box missing"><p>Immagine mancante: ${esc(ref)}</p></div>`);
+          : `<div class="box missing"><p>Immagine mancante: ${esc(ref)}</p></div>`, idx[s0], idx[s0]));
         i++;
         continue;
       }
 
       if ((m = l.match(/^(#{1,3})\s+(.*)$/))) {
         const [t, at] = splitAttr(m[2]);
-        out.push(`<h${m[1].length}${attrs(at)}>${inline(t)}</h${m[1].length}>`);
+        out.push(mk(`<h${m[1].length}${attrs(at)}>${inline(t)}</h${m[1].length}>`, idx[s0], idx[s0]));
         i++;
         continue;
       }
@@ -542,7 +571,7 @@ function mdRender(src, assets) {
           const frag = m[1] === '+';
           const [t, at] = splitAttr(m[2]);
           const a = attrs(at, frag ? 'fragment' : '');
-          items.push(`<li${a}>${inline(t)}</li>`);
+          items.push(mk(`<li${a}>${inline(t)}</li>`, idx[i], idx[i]));
           i++;
         }
         out.push(ordered ? `<ol>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`);
@@ -550,9 +579,9 @@ function mdRender(src, assets) {
       }
 
       if (/^>\s?/.test(l)) {
-        const buf = [];
-        while (i < lines.length && /^>\s?/.test(lines[i])) buf.push(lines[i++].replace(/^>\s?/, ''));
-        out.push(`<blockquote>${blocks(buf)}</blockquote>`);
+        const buf = [], bi = [];
+        while (i < lines.length && /^>\s?/.test(lines[i])) { bi.push(idx[i]); buf.push(lines[i++].replace(/^>\s?/, '')); }
+        out.push(mk(`<blockquote>${blocks(buf, bi)}</blockquote>`, idx[s0], idx[i - 1]));
         continue;
       }
 
@@ -560,11 +589,12 @@ function mdRender(src, assets) {
       while (i < lines.length && lines[i].trim() && !SPECIAL.test(lines[i])) buf.push(lines[i++]);
       if (!buf.length) buf.push(lines[i++]);
       const [t, at] = splitAttr(buf.join(' '));
-      out.push(`<p${attrs(at)}>${inline(t)}</p>`);
+      out.push(mk(`<p${attrs(at)}>${inline(t)}</p>`, idx[s0], idx[i - 1]));
     }
     return out.join('\n');
   }
-  return blocks(String(src || '').replace(/\r/g, '').split('\n'));
+  const raw = String(src || '').replace(/\r/g, '').split('\n');
+  return blocks(raw, raw.map((_, k) => k));
 }
 </script>
 <script>/* Disegna le frecce @arrow di una slide: un SVG sopra la sezione, in coordinate 1280x720.
@@ -729,12 +759,13 @@ function quadroDrawArrows(sec) {
       try { localStorage.setItem(LS_KEY, JSON.stringify(state, (k, v) => (k === 'assets' ? undefined : v))); } catch (e) { /* senza archivio il lavoro resta in pagina */ }
     }, 250);
   }
-  function html(md) {
-    if (!cache.has(md)) {
+  function html(md, lines) {
+    const k = (lines ? 'L' : 'N') + md;
+    if (!cache.has(k)) {
       if (cache.size > 400) cache.clear();
-      cache.set(md, mdRender(md, state.assets));
+      cache.set(k, mdRender(md, state.assets, lines ? { lines: true } : undefined));
     }
-    return cache.get(md);
+    return cache.get(k);
   }
 
   /* ---------- rendering delle slide ---------- */
@@ -765,7 +796,7 @@ function quadroDrawArrows(sec) {
   function rebuildDeck() {
     const ids = chains();
     deckEl.dataset.deckTheme = state.theme;
-    slidesEl.innerHTML = state.slides.map((s, i) => `<section${sectionAttrs(s, ids[i], false)}>${html(s.md)}</section>`).join('');
+    slidesEl.innerHTML = state.slides.map((s, i) => `<section${sectionAttrs(s, ids[i], false)}>${html(s.md, true)}</section>`).join('');
     if (!ready) return;
     deck.sync();
     deck.layout();
@@ -777,7 +808,7 @@ function quadroDrawArrows(sec) {
     thumbList.innerHTML = state.slides.map((s, i) => {
       const mark = s.anim ? '<span class="mark" title="Animata dalla precedente">anim</span>' : '';
       return `<div class="thumb${i === cur ? ' on' : ''}" role="button" tabindex="0" draggable="true" data-i="${i}" aria-label="Slide ${i + 1}"${i === cur ? ' aria-current="true"' : ''}>` +
-        `<span class="tn">${i + 1}</span><span class="tf"><span class="deck thumb-deck" data-deck-theme="${state.theme}"><section${sectionAttrs(s, null, true)}>${html(s.md)}</section></span>${mark}</span></div>`;
+        `<span class="tn">${i + 1}</span><span class="tx" data-del="${i}" title="Elimina questa slide" aria-hidden="true">×</span><span class="tf"><span class="deck thumb-deck" data-deck-theme="${state.theme}"><section${sectionAttrs(s, null, true)}>${html(s.md)}</section></span>${mark}</span></div>`;
     }).join('');
     drawArrows(thumbList);
   }
@@ -875,10 +906,84 @@ function quadroDrawArrows(sec) {
     changed(true);
   }
 
+  /* ---------- modifica cliccando sulla slide ---------- */
+  let inl = null, hot = null;
+  function setLines(o, text) {
+    const s = state.slides[o.i], parts = text.split('\n'), lines = s.md.split('\n');
+    lines.splice(o.a, o.len, ...parts);
+    o.len = parts.length;
+    s.md = lines.join('\n');
+    if (o.i === cur) src.value = s.md;
+    changed(false);
+  }
+  function closeInline(revert) {
+    if (!inl) return;
+    const o = inl;
+    inl = null;
+    if (revert) setLines(o, o.orig);
+    o.ta.remove();
+  }
+  function openInline(el, i) {
+    closeInline(false);
+    const m = /^(\d+)-(\d+)$/.exec(el.getAttribute('data-l') || '');
+    if (!m || !state.slides[i]) return;
+    const a = +m[1], b = +m[2];
+    const orig = state.slides[i].md.split('\n').slice(a, b + 1).join('\n');
+    const r = el.getBoundingClientRect();
+    const ta = document.createElement('textarea');
+    ta.className = 'inline-edit';
+    ta.value = orig;
+    ta.spellcheck = false;
+    ta.setAttribute('aria-label', 'Modifica il testo di questo elemento (Ctrl+Invio per chiudere, Esc per annullare)');
+    const w = Math.max(320, Math.min(r.width + 24, innerWidth - 24));
+    ta.style.width = w + 'px';
+    ta.style.left = Math.max(8, Math.min(r.left - 12, innerWidth - w - 8)) + 'px';
+    ta.style.top = Math.max(8, Math.min(r.top - 8, innerHeight - 120)) + 'px';
+    document.body.append(ta);
+    const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, innerHeight - 100) + 'px'; };
+    inl = { ta, i, a, len: b - a + 1, orig };
+    ta.addEventListener('input', () => { if (inl && inl.ta === ta) { setLines(inl, ta.value); fit(); } });
+    ta.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); closeInline(true); }
+      else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); closeInline(false); }
+    });
+    ta.addEventListener('blur', () => { if (inl && inl.ta === ta) closeInline(false); });
+    fit();
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+  slidesEl.addEventListener('click', e => {
+    if (present || !ready || !e.target.closest) return;
+    const sec = e.target.closest('section');
+    if (!sec) return;
+    const i = Array.prototype.indexOf.call(slidesEl.children, sec);
+    const el = e.target.closest('[data-l]');
+    if (i < 0 || !el || !sec.contains(el)) return;
+    if (i !== cur) {
+      if (!sec.classList.contains('present')) return;
+      select(i, true);
+    }
+    openInline(el, i);
+  });
+  slidesEl.addEventListener('mouseover', e => {
+    if (present || !e.target.closest) return;
+    const el = e.target.closest('[data-l]');
+    const sec = el && el.closest('section');
+    const next = sec && sec.classList.contains('present') ? el : null;
+    if (next === hot) return;
+    if (hot) hot.classList.remove('hot');
+    hot = next;
+    if (hot) hot.classList.add('hot');
+  });
+  slidesEl.addEventListener('mouseleave', () => { if (hot) hot.classList.remove('hot'); hot = null; });
+
   /* ---------- presentazione ---------- */
   function setPresent(on) {
     if (on === present) return;
     present = on;
+    closeInline(false);
+    slidesEl.querySelectorAll('.hot').forEach(x => x.classList.remove('hot'));
     stageEl.classList.toggle('present', on);
     deckEl.classList.toggle('edit-all', !on);
     deck.configure({ controls: on, progress: on, slideNumber: false });
@@ -924,8 +1029,8 @@ function quadroDrawArrows(sec) {
     $('#dlgCopy').focus();
   }
   function closeDlg() { dlg.hidden = true; $('#btnData').focus(); }
-  function replaceDeck(o) {
-    const keep = state.assets;
+  function replaceDeck(o, fresh) {
+    const keep = fresh ? {} : state.assets;
     state = normalize(o);
     state.assets = Object.assign({}, keep, state.assets);
     cache.clear();
@@ -1099,6 +1204,56 @@ function quadroDrawArrows(sec) {
     }
   }).catch(() => {});
 
+  /* ---------- aprire un file .html (esportato da Quadro) o .json ---------- */
+  async function openDeckFile(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      let o = null;
+      if (/\.json$/i.test(file.name) || /^\s*\{/.test(text)) {
+        o = JSON.parse(text);
+      } else {
+        const node = new DOMParser().parseFromString(text, 'text/html').getElementById('quadro-deck');
+        if (!node) throw new Error('questo HTML non contiene i dati di Quadro. Funziona solo con i file esportati con questa versione: esporta di nuovo la presentazione dall\'editor');
+        o = JSON.parse(node.textContent);
+      }
+      if (!o || !Array.isArray(o.slides) || !o.slides.length) throw new Error('mancano le slide');
+      const prev = JSON.parse(JSON.stringify(state));
+      replaceDeck(o);
+      toast('Aperta: ' + state.title, () => replaceDeck(prev));
+    } catch (e) {
+      toast('Non riesco ad aprire il file: ' + (e && e.message ? e.message : 'file non valido') + '.');
+    }
+  }
+  $('#btnOpen').onclick = () => $('#fileDeck').click();
+  $('#fileDeck').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; openDeckFile(f); });
+  const hasFiles = e => e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0;
+  addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); document.body.classList.add('drop-on'); } });
+  addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop-on'); });
+  addEventListener('drop', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    document.body.classList.remove('drop-on');
+    const f = e.dataTransfer.files[0];
+    if (f && /\.(html?|json)$/i.test(f.name)) openDeckFile(f);
+    else if (f) handleFile(f);
+  });
+
+  /* ---------- nuova presentazione ---------- */
+  const newDlg = $('#newDlg');
+  const BLANK = { title: 'Senza titolo', theme: 'carta', slides: [{ md: '# Titolo {#titolo}\n\nSottotitolo {.muted #sottotitolo}\n' }] };
+  $('#btnNew').onclick = () => { closeInline(false); newDlg.hidden = false; $('#newOk').focus(); };
+  $('#newCancel').onclick = () => { newDlg.hidden = true; $('#btnNew').focus(); };
+  newDlg.addEventListener('click', e => { if (e.target === newDlg) newDlg.hidden = true; });
+  $('#newOk').onclick = () => {
+    const prev = JSON.parse(JSON.stringify(state));
+    newDlg.hidden = true;
+    replaceDeck(BLANK, true);
+    $('#deckTitle').focus();
+    $('#deckTitle').select();
+    toast('Presentazione vuota creata', () => replaceDeck(prev, true));
+  };
+
   /* ---------- collegamenti ---------- */
   src.addEventListener('input', () => { state.slides[cur].md = src.value; changed(false); });
   optAnim.addEventListener('change', () => { state.slides[cur].anim = cur > 0 && optAnim.checked; changed(true); });
@@ -1138,10 +1293,17 @@ function quadroDrawArrows(sec) {
   $('#dlgDemo').onclick = () => { replaceDeck(DEMO); dlgText.value = JSON.stringify(state, null, 1); say('Esempio ripristinato.'); };
 
   // miniature: clic, tastiera, trascinamento
-  thumbList.addEventListener('click', e => { const t = e.target.closest('.thumb'); if (t) select(+t.dataset.i); });
+  thumbList.addEventListener('click', e => {
+    const x = e.target.closest('[data-del]');
+    if (x) { e.stopPropagation(); select(+x.dataset.del); delSlide(); return; }
+    const t = e.target.closest('.thumb');
+    if (t) select(+t.dataset.i);
+  });
   thumbList.addEventListener('keydown', e => {
     const t = e.target.closest('.thumb');
-    if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(+t.dataset.i); }
+    if (!t) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(+t.dataset.i); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); select(+t.dataset.i); delSlide(); }
   });
   let dragFrom = -1;
   thumbList.addEventListener('dragstart', e => {
@@ -1169,6 +1331,7 @@ function quadroDrawArrows(sec) {
   thumbList.addEventListener('dragend', () => { dragFrom = -1; thumbList.querySelectorAll('.over').forEach(x => x.classList.remove('over')); });
 
   addEventListener('keydown', e => {
+    if (!newDlg.hidden) { if (e.key === 'Escape') newDlg.hidden = true; return; }
     if (!expDlg.hidden) { if (e.key === 'Escape') expDlg.hidden = true; return; }
     if (!dlg.hidden) { if (e.key === 'Escape') closeDlg(); return; }
     if (present) {
@@ -1208,6 +1371,7 @@ function quadroDrawArrows(sec) {
       '<style>' + css('css-reset') + '</style><style>' + css('css-reveal') + '</style><style>' + css('css-katex') + '</style><style>' + css('css-slides') + '</style>' +
       '<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}</style></head><body>' +
       '<div class="reveal deck" data-deck-theme="' + state.theme + '"><div class="slides">\n' + sectionsHTML(false) + '\n</div></div>' +
+      '<script type="application/json" id="quadro-deck">' + JSON.stringify(state).replace(/</g, '\\u003c') + '<\/script>' +
       '<script>' + js + '<\/script><script>var quadroArrowSeq=0;' + quadroDrawArrows.toString() + ';' + EXPORT_INIT + '<\/script></body></html>\n';
   }
   function makePdf(pages) {
