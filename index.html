@@ -1202,8 +1202,7 @@ function quadroDrawArrows(sec) {
     if (!r.ok) throw new Error('non trovo reveal.js');
     const js = (await r.text()).replace(/<\/script/gi, '<\\/script');
     const css = id => document.getElementById(id).textContent;
-    return '<!DOCTYPE html>\n<html lang="it"><head>
-<meta name="robots" content="noindex, nofollow"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    return '<!DOCTYPE html>\n<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
       '<title>' + escT(state.title) + '</title>' +
       '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">' +
       '<style>' + css('css-reset') + '</style><style>' + css('css-reveal') + '</style><style>' + css('css-katex') + '</style><style>' + css('css-slides') + '</style>' +
