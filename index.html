@@ -204,6 +204,14 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
 
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ui-ink); color: var(--ui-bg); padding: 8px 8px 8px 14px; border-radius: 9px; display: flex; gap: 12px; align-items: center; z-index: 300; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
 .toast button { background: transparent; border: 1px solid currentColor; border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+.liblist { display: flex; flex-direction: column; gap: 6px; }
+.lrow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--ui-line); border-radius: 8px; }
+.lrow .lt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lrow .lt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow .lt span { color: var(--ui-muted); font-size: 12px; }
+.lrow .lb { font-style: normal; font-size: 12px; color: var(--ui-muted); }
+.lrow .lb.here { color: var(--ui-accent); font-weight: 600; }
+.lrow .lbtn { display: flex; gap: 6px; }
 .overlay { position: fixed; inset: 0; background: rgba(8,12,15,.55); display: flex; align-items: center; justify-content: center; z-index: 200; padding: 16px; }
 .overlay[hidden] { display: none; }
 .dlg { background: var(--ui-panel); border: 1px solid var(--ui-line); border-radius: 12px; padding: 16px; width: min(640px, 100%); max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
@@ -343,6 +351,7 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
       </label>
       <button class="btn" id="btnUndo" type="button" title="Annulla (Ctrl+Z)" aria-label="Annulla" disabled>↶</button>
       <button class="btn" id="btnRedo" type="button" title="Ripeti (Ctrl+Maiusc+Z o Ctrl+Y)" aria-label="Ripeti" disabled>↷</button>
+      <button class="btn" id="btnLib" type="button" title="Le presentazioni salvate in questo browser: aprile in più schede, anche la guida">Presentazioni</button>
       <button class="btn" id="btnNew" type="button" title="Inizia una presentazione vuota">Nuova</button>
       <button class="btn" id="btnOpen" type="button" title="Apri un file .html esportato da Quadro, oppure un .json">Apri…</button>
       <input type="file" id="fileDeck" accept=".html,.htm,.json,text/html,application/json" hidden>
@@ -474,6 +483,18 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
       <button class="btn" id="dlgDemo" type="button">Ripristina l'esempio</button>
       <button class="btn" id="dlgClose" type="button" style="margin-left:auto">Chiudi</button>
     </div>
+  </div>
+</div>
+<div class="overlay" id="libDlg" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="libTitle">
+    <h2 id="libTitle">Presentazioni</h2>
+    <p>Ogni scheda del browser lavora su una presentazione sua, e si salva da sola. Così puoi tenere aperta la guida in una scheda e la tua presentazione in un'altra. Le presentazioni restano in questo browser, su questo dispositivo: per conservarle altrove usa <b>Esporta</b>.</p>
+    <div class="row">
+      <button class="btn primary" id="libNew" type="button">Nuova presentazione in una nuova scheda</button>
+      <button class="btn" id="libGuide" type="button">Apri la guida in una nuova scheda</button>
+    </div>
+    <div id="libList" class="liblist"></div>
+    <div class="row"><button class="btn" id="libClose" type="button" style="margin-left:auto">Chiudi</button></div>
   </div>
 </div>
 <div class="overlay" id="newDlg" hidden>
@@ -825,7 +846,8 @@ function quadroDrawArrows(sec) {
 </script>
 <script>(function () {
   'use strict';
-  const LS_KEY = 'quadro.deck.v2';
+  const LEGACY_KEY = 'quadro.deck.v2';
+  const LS_PFX = 'quadro.d.', IDX_KEY = 'quadro.idx', LIVE = 'quadro.live.';
   try { localStorage.removeItem('quadro.deck.v1'); } catch (e) { /* niente archivio */ }
   const TRANSITIONS = ['', 'fade', 'zoom', 'convex', 'none'];
   const THEMES = ['carta', 'lavagna', 'inchiostro'];
@@ -837,6 +859,51 @@ function quadroDrawArrows(sec) {
   const optAnim = $('#optAnim'), optVA = $('#optVA'), optBg = $('#optBg'), optTr = $('#optTr');
 
   const DEMO = JSON.parse($('#demo').textContent);
+
+  /* ---------- più presentazioni, una per scheda del browser ---------- */
+  const TAB = Math.random().toString(36).slice(2);
+  const rd = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const wr = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* niente archivio */ } };
+  const readIdx = () => { try { const o = JSON.parse(rd(IDX_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
+  const akey = id => (id === 'main' ? 'assets' : 'assets.' + id);
+  const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  // una presentazione è "occupata" se un'altra scheda la tiene aperta (segnale di vita recente)
+  function busy(id) {
+    const v = rd(LIVE + id);
+    if (!v) return false;
+    const p = v.split('|');
+    return p[0] !== TAB && Date.now() - (+p[1] || 0) < 120000;
+  }
+  let SLOT = null, ASSET_SRC = null, FORK_RAW = null;
+  (function pickSlot() {
+    const idx = readIdx();
+    if (!rd(IDX_KEY) && rd(LEGACY_KEY)) {            // prima volta con questa versione: la vecchia presentazione diventa "main"
+      wr(LS_PFX + 'main', rd(LEGACY_KEY));
+      let lg = {}; try { lg = JSON.parse(rd(LEGACY_KEY)) || {}; } catch (e) { /* ok */ }
+      idx.main = { t: typeof lg.title === 'string' ? lg.title : 'La mia presentazione', n: Array.isArray(lg.slides) ? lg.slides.length : 0, m: Date.now() };
+      wr(IDX_KEY, JSON.stringify(idx));
+    }
+    let id = (/^#p=([\w-]+)/.exec(location.hash) || [])[1] || null;
+    if (!id) { try { id = sessionStorage.getItem('quadro.slot'); } catch (e) { id = null; } }
+    if (id && id !== 'guida' && !rd(LS_PFX + id)) id = null;
+    if (!id) {
+      const free = Object.keys(idx).filter(k => k !== 'guida' && rd(LS_PFX + k) && !busy(k)).sort((x, y) => (idx[y].m || 0) - (idx[x].m || 0));
+      id = free[0] || 'guida';
+    }
+    if (busy(id)) {                                    // già aperta altrove (scheda duplicata): lavori su una copia
+      const nid = newId();
+      FORK_RAW = rd(LS_PFX + id);
+      ASSET_SRC = id;
+      id = nid;
+    }
+    SLOT = id;
+  })();
+  function load() {
+    try {
+      const raw = rd(LS_PFX + SLOT) || FORK_RAW;
+      return raw ? normalize(JSON.parse(raw)) : null;
+    } catch (e) { return null; }
+  }
   let state = load() || normalize(DEMO);
   let cur = 0, deck = null, ready = false, present = false, fsEntered = false;
   const cache = new Map();
@@ -872,6 +939,7 @@ function quadroDrawArrows(sec) {
     state.slides[0].anim = false;
     cur = Math.max(0, Math.min(hist[hi].c, state.slides.length - 1));
     $('#deckTitle').value = state.title;
+    updDocTitle();
     $('#themeSel').value = state.theme;
     rebuildDeck(); renderThumbs(); loadEditor(); save(); histUpdate();
     if (ready) deck.slide(cur, 0);
@@ -904,19 +972,23 @@ function quadroDrawArrows(sec) {
       assets
     };
   }
-  function load() {
-    try {
-      const raw = localStorage.getItem(LS_KEY);
-      return raw ? normalize(JSON.parse(raw)) : null;
-    } catch (e) { return null; }
-  }
   let saveTimer = 0;
+  let saveDirty = false;
+  function persist() {
+    clearTimeout(saveTimer);
+    saveDirty = false;
+    try {
+      localStorage.setItem(LS_PFX + SLOT, JSON.stringify(state, (k, v) => (k === 'assets' ? undefined : v)));
+      const idx = readIdx();
+      idx[SLOT] = { t: state.title, n: state.slides.length, m: Date.now() };
+      wr(IDX_KEY, JSON.stringify(idx));
+    } catch (e) { /* senza archivio il lavoro resta in pagina */ }
+  }
   function save() {
     histSoon();
+    saveDirty = true;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      try { localStorage.setItem(LS_KEY, JSON.stringify(state, (k, v) => (k === 'assets' ? undefined : v))); } catch (e) { /* senza archivio il lavoro resta in pagina */ }
-    }, 250);
+    saveTimer = setTimeout(persist, 250);
   }
   function html(md, lines) {
     const k = (lines ? 'L' : 'N') + md;
@@ -1601,6 +1673,7 @@ function quadroDrawArrows(sec) {
     renderGallery();
     cur = 0;
     $('#deckTitle').value = state.title;
+    updDocTitle();
     $('#themeSel').value = state.theme;
     rebuildDeck(); renderThumbs(); loadEditor(); save();
     histReset();
@@ -1633,9 +1706,17 @@ function quadroDrawArrows(sec) {
       tx.onerror = () => rej(tx.error);
     }));
   }
+  function idbDel(key) {
+    return idbOpen().then(db => new Promise((res, rej) => {
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').delete(key);
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
+    }));
+  }
   let warnedStore = false;
   function persistAssets() {
-    idbSet('assets', state.assets).catch(() => {
+    idbSet(akey(SLOT), state.assets).catch(() => {
       if (!warnedStore) { warnedStore = true; toast('Le immagini non si salvano in questo browser: usa "Salva e carica".'); }
     });
   }
@@ -1760,11 +1841,12 @@ function quadroDrawArrows(sec) {
     src.focus();
     changed(true);
   });
-  idbGet('assets').then(a => {
+  idbGet(akey(SLOT)).then(a => a || (ASSET_SRC ? idbGet(akey(ASSET_SRC)) : null)).then(a => {
     if (a && typeof a === 'object') {
       state.assets = Object.assign({}, a, state.assets);
       cache.clear();
       renderGallery(); rebuildDeck(); renderThumbs();
+      if (ASSET_SRC) persistAssets();
     }
   }).catch(() => {});
 
@@ -1818,13 +1900,81 @@ function quadroDrawArrows(sec) {
     toast('Presentazione vuota creata', () => replaceDeck(prev, true));
   };
 
+
+  /* ---------- elenco delle presentazioni e schede ---------- */
+  const libDlg = $('#libDlg'), libList = $('#libList');
+  const esc2 = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const slotURL = id => location.href.split('#')[0] + '#p=' + id;
+  function ago(ms) {
+    const m = Math.round((Date.now() - ms) / 60000);
+    if (!ms) return '';
+    if (m < 1) return 'adesso';
+    if (m < 60) return m + ' min fa';
+    if (m < 1440) return Math.round(m / 60) + ' h fa';
+    return new Date(ms).toLocaleDateString('it-IT');
+  }
+  function ensureGuide() {
+    if (rd(LS_PFX + 'guida')) return;
+    wr(LS_PFX + 'guida', JSON.stringify(DEMO));
+    const idx = readIdx(); idx.guida = { t: DEMO.title || 'Guida a Quadro', n: DEMO.slides.length, m: 0 }; wr(IDX_KEY, JSON.stringify(idx));
+  }
+  function openSlotTab(id) {
+    if (!window.open(slotURL(id), '_blank')) toast('Il browser ha bloccato la nuova scheda: consenti i popup per questo sito.');
+  }
+  function newInTab() {
+    const id = newId();
+    wr(LS_PFX + id, JSON.stringify(BLANK));
+    const idx = readIdx(); idx[id] = { t: BLANK.title, n: 1, m: Date.now() }; wr(IDX_KEY, JSON.stringify(idx));
+    openSlotTab(id);
+    renderLib();
+  }
+  function renderLib() {
+    if (saveDirty || !readIdx()[SLOT]) persist();
+    ensureGuide();
+    const idx = readIdx();
+    const ids = Object.keys(idx).filter(k => rd(LS_PFX + k)).sort((x, y) => (idx[y].m || 0) - (idx[x].m || 0));
+    libList.innerHTML = ids.map(id => {
+      const e = idx[id], here = id === SLOT, other = !here && busy(id);
+      const badge = here ? '<em class="lb here">questa scheda</em>' : other ? '<em class="lb">aperta in un\'altra scheda</em>' : '';
+      const btns = here || other ? '' :
+        `<button class="btn sm" type="button" data-lo="${id}" title="Sostituisce la presentazione di questa scheda">Apri qui</button><button class="btn sm" type="button" data-lt="${id}">Nuova scheda</button>` +
+          (id === 'guida' ? '' : `<button class="btn sm" type="button" data-ld="${id}">Elimina</button>`);
+      return `<div class="lrow"><div class="lt"><b>${esc2(e.t || 'Senza titolo')}</b><span>${e.n ? e.n + ' slide' : ''}${e.m ? ' · ' + ago(e.m) : ''}</span>${badge}</div><div class="lbtn">${btns}</div></div>`;
+    }).join('');
+  }
+  $('#btnLib').onclick = () => { closeInline(false); renderLib(); libDlg.hidden = false; };
+  $('#libClose').onclick = () => { libDlg.hidden = true; };
+  libDlg.addEventListener('click', e => { if (e.target === libDlg) libDlg.hidden = true; });
+  $('#libGuide').onclick = () => { ensureGuide(); if (busy('guida') || SLOT === 'guida') { toast('La guida è già aperta in una scheda.'); return; } openSlotTab('guida'); setTimeout(renderLib, 600); };
+  $('#libNew').onclick = newInTab;
+  libList.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.lt) { openSlotTab(b.dataset.lt); setTimeout(renderLib, 600); }
+    else if (b.dataset.lo) {
+      persist();
+      try { sessionStorage.setItem('quadro.slot', b.dataset.lo); } catch (er) { /* ok */ }
+      try { history.replaceState(null, '', location.pathname + location.search + '#p=' + b.dataset.lo); } catch (er) { /* ok */ }
+      location.reload();
+    } else if (b.dataset.ld) {
+      const id = b.dataset.ld, t = (readIdx()[id] || {}).t || 'Senza titolo';
+      if (!confirm('Eliminare "' + t + '"? Non si può annullare.')) return;
+      try { localStorage.removeItem(LS_PFX + id); localStorage.removeItem(LIVE + id); } catch (er) { /* ok */ }
+      const idx = readIdx(); delete idx[id]; wr(IDX_KEY, JSON.stringify(idx));
+      idbDel(akey(id)).catch(() => {});
+      renderLib();
+    }
+  });
+  addEventListener('storage', e => { if (!libDlg.hidden && (e.key === IDX_KEY || (e.key || '').startsWith(LIVE))) renderLib(); });
+  setInterval(() => { if (!libDlg.hidden) renderLib(); }, 5000);
+
   /* ---------- collegamenti ---------- */
   src.addEventListener('input', () => { state.slides[cur].md = src.value; changed(false); });
   optAnim.addEventListener('change', () => { state.slides[cur].anim = cur > 0 && optAnim.checked; changed(true); });
   optVA.addEventListener('change', () => { state.slides[cur].va = optVA.value; changed(true); });
   optBg.addEventListener('change', () => { state.slides[cur].bg = optBg.value; changed(true); });
   optTr.addEventListener('change', () => { state.slides[cur].tr = optTr.value; changed(true); });
-  $('#deckTitle').addEventListener('input', e => { state.title = e.target.value; save(); });
+  $('#deckTitle').addEventListener('input', e => { state.title = e.target.value; updDocTitle(); save(); });
   $('#themeSel').addEventListener('change', e => { state.theme = e.target.value; changed(true); });
   $('#chips').addEventListener('click', e => { const b = e.target.closest('[data-ins]'); if (b) insert(b.dataset.ins); });
   $('#btnAdd').onclick = addSlide;
@@ -2058,6 +2208,21 @@ function quadroDrawArrows(sec) {
   $('#expHtml').onclick = () => runExport('html');
 
   /* ---------- avvio ---------- */
+  function updDocTitle() { document.title = (state.title || 'Senza titolo') + ' – Quadro'; }
+  try { sessionStorage.setItem('quadro.slot', SLOT); } catch (e) { /* ok */ }
+  try { history.replaceState(null, '', location.pathname + location.search + '#p=' + SLOT); } catch (e) { /* ok */ }
+  let closing = false;
+  const beat = () => { if (!closing) wr(LIVE + SLOT, TAB + '|' + Date.now()); };
+  beat();
+  setInterval(beat, 3000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') beat(); });
+  addEventListener('pageshow', e => { if (e.persisted) { closing = false; beat(); } });
+  addEventListener('pagehide', () => {
+    closing = true;
+    if (saveDirty) persist();
+    try { if ((rd(LIVE + SLOT) || '').split('|')[0] === TAB) localStorage.removeItem(LIVE + SLOT); } catch (e) { /* ok */ }
+  });
+  updDocTitle();
   $('#deckTitle').value = state.title;
   $('#themeSel').value = state.theme;
   deckEl.classList.add('edit-all');
