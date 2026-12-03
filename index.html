@@ -222,6 +222,12 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
 .fr .fm button:disabled { opacity: .35; cursor: default; }
 .shapebar.is-img #sbShape, .shapebar.is-img #sbSw, .shapebar.is-img #sbColor, .shapebar.is-img #sbAnim { display: none; }
 .slides img { -webkit-user-drag: none; user-select: none; }
+.ghf { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 6px 10px; align-items: center; }
+.ghf input:not([type=checkbox]) { width: 100%; font: inherit; padding: 6px 8px; background: var(--ui-field); border: 1px solid var(--ui-line); border-radius: 8px; color: inherit; }
+.ghchk { display: flex; gap: 6px; align-items: center; color: var(--ui-muted); }
+.dlg .ghhelp { font-size: 12px; }
+.ghh { margin: 6px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--ui-muted); font-weight: 600; }
+#ghOut a { color: var(--ui-accent); }
 .liblist { display: flex; flex-direction: column; gap: 6px; }
 .lrow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--ui-line); border-radius: 8px; }
 .lrow .lt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -374,6 +380,7 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
       <button class="btn" id="btnNew" type="button" title="Inizia una presentazione vuota">Nuova</button>
       <button class="btn" id="btnOpen" type="button" title="Apri un file .html esportato da Quadro, oppure un .json">Apri…</button>
       <input type="file" id="fileDeck" accept=".html,.htm,.json,text/html,application/json" hidden>
+      <button class="btn" id="btnGh" type="button" title="Salva questa presentazione in un repository GitHub con un commit, o aprine una dal repository">GitHub</button>
       <button class="btn" id="btnData" type="button">Salva e carica</button>
       <button class="btn" id="btnExport" type="button">Esporta</button>
       <button class="btn primary" id="btnPresent" type="button">Presenta</button>
@@ -526,6 +533,32 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
     </div>
     <div id="libList" class="liblist"></div>
     <div class="row"><button class="btn" id="libClose" type="button" style="margin-left:auto">Chiudi</button></div>
+  </div>
+</div>
+<div class="overlay" id="ghDlg" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ghTitle">
+    <h2 id="ghTitle">GitHub</h2>
+    <p>Salva la presentazione nel tuo repository con un commit, oppure aprine una già salvata. Nel repository finisce una cartella con <b>deck.md</b> (il testo delle slide, leggibile nei confronti di git) e <b>assets/</b> con le immagini come file veri.</p>
+    <div class="ghf">
+      <label for="ghRepo">Repository</label><input id="ghRepo" placeholder="utente/nome-repository" spellcheck="false" autocomplete="off">
+      <label for="ghBranch">Ramo</label><input id="ghBranch" placeholder="main" spellcheck="false" autocomplete="off">
+      <label for="ghDir">Cartella base</label><input id="ghDir" placeholder="presentazioni (vuota = radice)" spellcheck="false" autocomplete="off">
+      <label for="ghToken">Token</label><input id="ghToken" type="password" placeholder="github_pat_…" spellcheck="false" autocomplete="off">
+      <span></span><label class="ghchk"><input type="checkbox" id="ghRemember"> Ricorda il token su questo browser</label>
+    </div>
+    <p class="ghhelp">Il token è una password personale che permette a Quadro di scrivere solo nel tuo repository. Crea un <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">token a granularità fine</a>, limitato a quel repository, con il permesso <b>Contents: Read and write</b>. Resta nel tuo browser e va solo a GitHub. Chi usa questo computer può leggerlo, quindi non ricordarlo su un dispositivo condiviso.</p>
+    <div class="row"><button class="btn" id="ghTest" type="button">Verifica connessione</button></div>
+    <h3 class="ghh">Salva</h3>
+    <div class="ghf">
+      <label for="ghFolder">Cartella</label><input id="ghFolder" placeholder="nome-della-presentazione" spellcheck="false" autocomplete="off">
+      <label for="ghMsg">Messaggio</label><input id="ghMsg" placeholder="Messaggio del commit" autocomplete="off">
+    </div>
+    <div class="row"><button class="btn primary" id="ghSave" type="button">Salva su GitHub (commit)</button></div>
+    <h3 class="ghh">Apri dal repository</h3>
+    <div class="row"><button class="btn" id="ghList" type="button">Elenca le presentazioni</button></div>
+    <div id="ghRepoList" class="liblist"></div>
+    <div class="msg" id="ghOut" role="status"></div>
+    <div class="row"><button class="btn" id="ghClose" type="button" style="margin-left:auto">Chiudi</button></div>
   </div>
 </div>
 <div class="overlay" id="newDlg" hidden>
@@ -2203,6 +2236,228 @@ function quadroDrawArrows(sec) {
   });
   addEventListener('storage', e => { if (!libDlg.hidden && (e.key === IDX_KEY || (e.key || '').startsWith(LIVE))) renderLib(); });
   setInterval(() => { if (!libDlg.hidden) renderLib(); }, 5000);
+
+
+  /* ---------- GitHub: salvare e aprire presentazioni in un repository ---------- */
+  const ghDlg = $('#ghDlg'), ghOut = $('#ghOut');
+  const GH_KEY = 'quadro.gh', GH_TOK = 'quadro.ghtoken';
+  function ghCfg() {
+    let v = {};
+    try { v = JSON.parse(rd(GH_KEY) || '{}') || {}; } catch (e) { v = {}; }
+    let tok = '';
+    try { tok = sessionStorage.getItem(GH_TOK) || ''; } catch (e) { tok = ''; }
+    return { repo: v.repo || '', branch: v.branch || 'main', dir: v.dir === undefined ? 'presentazioni' : v.dir, token: tok || v.token || '', remember: !!v.token };
+  }
+  function ghStore(c) {
+    const o = { repo: c.repo, branch: c.branch, dir: c.dir };
+    if (c.remember && c.token) o.token = c.token;
+    wr(GH_KEY, JSON.stringify(o));
+    try { if (c.remember) sessionStorage.removeItem(GH_TOK); else if (c.token) sessionStorage.setItem(GH_TOK, c.token); else sessionStorage.removeItem(GH_TOK); } catch (e) { /* ok */ }
+  }
+  function ghForm() {
+    const clean = s => s.trim().replace(/^\/+|\/+$/g, '');
+    return {
+      repo: $('#ghRepo').value.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, ''),
+      branch: $('#ghBranch').value.trim() || 'main', dir: clean($('#ghDir').value), token: $('#ghToken').value.trim(), remember: $('#ghRemember').checked
+    };
+  }
+  const ghSlug = s => (s || 'presentazione').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'presentazione';
+  const ghFolderKey = () => 'quadro.ghf.' + SLOT;
+  function ghSay(msg, link) {
+    ghOut.textContent = msg || '';
+    if (link) { ghOut.append(' '); const el = document.createElement('a'); el.href = link[1]; el.target = '_blank'; el.rel = 'noopener noreferrer'; el.textContent = link[0]; ghOut.append(el); }
+  }
+  async function gh(path, opt) {
+    opt = opt || {};
+    const c = ghCfg();
+    if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo)) throw new Error('scrivi il repository nella forma utente/nome');
+    const headers = { Accept: opt.raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json' };
+    if (c.token) headers.Authorization = 'Bearer ' + c.token;
+    if (opt.body) headers['Content-Type'] = 'application/json';
+    let r;
+    try { r = await fetch('https://api.github.com/repos/' + c.repo + path, { method: opt.method || 'GET', headers, body: opt.body ? JSON.stringify(opt.body) : undefined }); }
+    catch (e) { throw new Error('non riesco a raggiungere GitHub: controlla la connessione'); }
+    if (!r.ok) {
+      let m = '';
+      try { m = (await r.json()).message || ''; } catch (e) { m = ''; }
+      const why = r.status === 401 ? 'token non valido o scaduto'
+        : r.status === 403 ? 'permessi insufficienti o troppe richieste (serve Contents: Read and write su questo repository)'
+        : r.status === 404 ? 'non trovato: controlla repository e ramo, e se è privato anche il token'
+        : r.status === 409 ? 'repository vuoto: crea prima un primo commit (per esempio un README)'
+        : r.status === 422 ? 'GitHub ha rifiutato la richiesta' + (m ? ' (' + m + ')' : '')
+        : 'errore ' + r.status;
+      const e = new Error(why); e.status = r.status; throw e;
+    }
+    return r.status === 204 ? null : (opt.raw ? r : r.json());
+  }
+  const encPath = p => p.split('/').map(encodeURIComponent).join('/');
+  const utf8 = s => new TextEncoder().encode(s);
+  const MIME_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+  const EXT_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+  function b64ToBytes(b64) {
+    const bin = atob(b64), out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function bytesToB64(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  async function gitBlobSha(bytes) {
+    const head = utf8('blob ' + bytes.length + '\0'), all = new Uint8Array(head.length + bytes.length);
+    all.set(head); all.set(bytes, head.length);
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1', all))).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  // deck.md: testo semplice, una slide dopo l'altra, così i confronti di git si leggono
+  function deckToMd(st) {
+    let out = '---\nquadro: 1\ntitle: ' + JSON.stringify(st.title) + '\ntheme: ' + st.theme + '\n---\n';
+    st.slides.forEach(s => {
+      const o = {};
+      if (s.anim) o.anim = true;
+      if (s.bg) o.bg = s.bg;
+      if (s.va !== 'top') o.va = s.va;
+      if (s.tr) o.tr = s.tr;
+      out += '\n<!-- slide' + (Object.keys(o).length ? ' ' + JSON.stringify(o) : '') + ' -->\n' + s.md.replace(/\s+$/, '') + '\n';
+    });
+    return out;
+  }
+  function mdToDeck(text) {
+    text = text.replace(/\r\n/g, '\n');
+    const fm = /^---\n([\s\S]*?)\n---\n/.exec(text);
+    if (!fm || !/^quadro:\s*1\s*$/m.test(fm[1])) throw new Error('il file non è una presentazione di Quadro');
+    const o = { title: 'Senza titolo', theme: 'carta', slides: [] };
+    const tm = /^title:\s*(.*)$/m.exec(fm[1]);
+    if (tm) { try { o.title = JSON.parse(tm[1]); } catch (e) { o.title = tm[1]; } }
+    const th = /^theme:\s*(\S+)/m.exec(fm[1]);
+    if (th) o.theme = th[1];
+    const parts = text.slice(fm[0].length).split(/^<!-- slide(?: (\{[^\n]*\}))? -->\n?/m);
+    for (let i = 1; i < parts.length; i += 2) {
+      let opt = {};
+      try { opt = parts[i] ? JSON.parse(parts[i]) : {}; } catch (e) { opt = {}; }
+      o.slides.push(Object.assign({}, opt, { md: (parts[i + 1] || '').replace(/\s+$/, '') + '\n' }));
+    }
+    if (!o.slides.length) throw new Error('nessuna slide nel file');
+    return o;
+  }
+  async function ghListDir(path, ref) {
+    try { const r = await gh('/contents/' + encPath(path) + '?ref=' + encodeURIComponent(ref)); return Array.isArray(r) ? r : []; }
+    catch (e) { if (e.status === 404) return []; throw e; }
+  }
+  async function ghSaveDeck(c, folder, message) {
+    const base = (c.dir ? c.dir + '/' : '') + folder;
+    const files = [{ path: base + '/deck.md', bytes: utf8(deckToMd(state)) }];
+    Object.keys(state.assets).forEach(id => {
+      const m = /^data:(image\/[\w+.-]+);base64,(.*)$/.exec(state.assets[id]);
+      if (!m || !MIME_EXT[m[1]] || !/^[\w-]+$/.test(id)) return;
+      files.push({ path: base + '/assets/' + id + '.' + MIME_EXT[m[1]], bytes: b64ToBytes(m[2]) });
+    });
+    ghSay('Leggo il repository…');
+    const ref = await gh('/git/ref/heads/' + encodeURI(c.branch));
+    const head = ref.object.sha;
+    const commit = await gh('/git/commits/' + head);
+    const existing = {};
+    (await ghListDir(base, c.branch)).forEach(e => { if (e.type === 'file') existing[e.path] = e.sha; });
+    (await ghListDir(base + '/assets', c.branch)).forEach(e => { if (e.type === 'file') existing[e.path] = e.sha; });
+    const entries = [];
+    for (const f of files) {
+      const sha = await gitBlobSha(f.bytes);
+      if (existing[f.path] === sha) continue;
+      ghSay('Carico ' + f.path.split('/').pop() + '…');
+      const blob = await gh('/git/blobs', { method: 'POST', body: { content: bytesToB64(f.bytes), encoding: 'base64' } });
+      entries.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha });
+    }
+    const keep = new Set(files.map(f => f.path));
+    Object.keys(existing).forEach(p => { if (p.startsWith(base + '/assets/') && !keep.has(p)) entries.push({ path: p, mode: '100644', type: 'blob', sha: null }); });
+    if (!entries.length) return null;
+    ghSay('Creo il commit…');
+    const tree = await gh('/git/trees', { method: 'POST', body: { base_tree: commit.tree.sha, tree: entries } });
+    const nc = await gh('/git/commits', { method: 'POST', body: { message, tree: tree.sha, parents: [head] } });
+    await gh('/git/refs/heads/' + encodeURI(c.branch), { method: 'PATCH', body: { sha: nc.sha } });
+    return { sha: nc.sha, n: entries.length };
+  }
+  let ghBusy = false;
+  async function ghRun(fn) {
+    if (ghBusy) return;
+    ghBusy = true;
+    document.querySelectorAll('#ghDlg .btn').forEach(b => { if (b.id !== 'ghClose') b.disabled = true; });
+    try { await fn(); } catch (e) { ghSay('Non riuscito: ' + (e && e.message ? e.message : 'errore sconosciuto') + '.'); }
+    ghBusy = false;
+    document.querySelectorAll('#ghDlg .btn').forEach(b => { b.disabled = false; });
+  }
+  function ghOpenDlg() {
+    if (saveDirty) persist();
+    const c = ghCfg();
+    $('#ghRepo').value = c.repo; $('#ghBranch').value = c.branch; $('#ghDir').value = c.dir; $('#ghToken').value = c.token; $('#ghRemember').checked = c.remember;
+    $('#ghFolder').value = rd(ghFolderKey()) || ghSlug(state.title);
+    $('#ghMsg').value = 'Aggiorna ' + (state.title || 'presentazione');
+    $('#ghRepoList').innerHTML = '';
+    ghSay('');
+    closeInline(false);
+    ghDlg.hidden = false;
+    $(c.repo ? '#ghSave' : '#ghRepo').focus();
+  }
+  $('#btnGh').onclick = ghOpenDlg;
+  $('#ghClose').onclick = () => { ghDlg.hidden = true; };
+  ghDlg.addEventListener('click', e => { if (e.target === ghDlg) ghDlg.hidden = true; });
+  $('#ghTest').onclick = () => ghRun(async () => {
+    ghStore(ghForm());
+    ghSay('Controllo…');
+    const r = await gh('');
+    const c = ghCfg();
+    await gh('/git/ref/heads/' + encodeURI(c.branch));
+    const push = r.permissions ? (r.permissions.push ? 'puoi scrivere' : 'sola lettura') : (c.token ? 'token presente' : 'senza token (solo lettura)');
+    ghSay('Connesso a ' + r.full_name + ', ramo ' + c.branch + ': ' + push + '.');
+  });
+  $('#ghSave').onclick = () => ghRun(async () => {
+    const f = ghForm(); ghStore(f);
+    if (!f.token) throw new Error('serve il token per salvare');
+    const folder = ghSlug($('#ghFolder').value);
+    $('#ghFolder').value = folder;
+    const msg = $('#ghMsg').value.trim() || ('Aggiorna ' + (state.title || 'presentazione'));
+    const r = await ghSaveDeck(ghCfg(), folder, msg);
+    wr(ghFolderKey(), folder);
+    if (!r) ghSay('Nessuna modifica: il repository è già aggiornato.');
+    else ghSay('Salvato: ' + r.n + (r.n === 1 ? ' file' : ' file') + ' nel commit ' + r.sha.slice(0, 7) + '.', ['Apri il commit', 'https://github.com/' + ghCfg().repo + '/commit/' + r.sha]);
+  });
+  $('#ghList').onclick = () => ghRun(async () => {
+    const f = ghForm(); ghStore(f);
+    ghSay('Leggo il repository…');
+    const dirs = (await ghListDir(ghCfg().dir, ghCfg().branch)).filter(e => e.type === 'dir');
+    const box = $('#ghRepoList');
+    box.innerHTML = '';
+    dirs.forEach(d => {
+      const row = document.createElement('div'); row.className = 'lrow';
+      const t = document.createElement('div'); t.className = 'lt'; const b = document.createElement('b'); b.textContent = d.name; t.append(b);
+      const bt = document.createElement('button'); bt.className = 'btn sm'; bt.type = 'button'; bt.textContent = 'Apri'; bt.dataset.gh = d.name;
+      const w = document.createElement('div'); w.className = 'lbtn'; w.append(bt);
+      row.append(t, w); box.append(row);
+    });
+    ghSay(dirs.length ? dirs.length + (dirs.length === 1 ? ' cartella trovata.' : ' cartelle trovate.') : 'Nessuna presentazione in questa cartella del repository.');
+  });
+  $('#ghRepoList').addEventListener('click', e => {
+    const b = e.target.closest('[data-gh]');
+    if (!b) return;
+    ghRun(async () => {
+      const c = ghCfg(), base = (c.dir ? c.dir + '/' : '') + b.dataset.gh;
+      ghSay('Apro ' + b.dataset.gh + '…');
+      const r = await gh('/contents/' + encPath(base + '/deck.md') + '?ref=' + encodeURIComponent(c.branch), { raw: true });
+      const o = mdToDeck(await r.text());
+      o.assets = {};
+      const list = await ghListDir(base + '/assets', c.branch);
+      for (const e2 of list) {
+        const m = /^([\w-]+)\.(png|jpe?g|webp|gif)$/i.exec(e2.name);
+        if (!m || e2.type !== 'file') continue;
+        const rr = await gh('/contents/' + encPath(e2.path) + '?ref=' + encodeURIComponent(c.branch), { raw: true });
+        o.assets[m[1]] = 'data:' + EXT_MIME[m[2].toLowerCase()] + ';base64,' + bytesToB64(new Uint8Array(await rr.arrayBuffer()));
+      }
+      const prev = JSON.parse(JSON.stringify(state));
+      replaceDeck(o);
+      wr(ghFolderKey(), b.dataset.gh);
+      ghDlg.hidden = true;
+      toast('Aperta da GitHub: ' + state.title, () => replaceDeck(prev));
+    });
+  });
 
   /* ---------- collegamenti ---------- */
   src.addEventListener('input', () => { state.slides[cur].md = src.value; changed(false); });
