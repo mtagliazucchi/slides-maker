@@ -281,7 +281,7 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
 :is(.reveal.deck, .thumb-deck, .export-deck) .cols { display: flex; gap: 56px; align-items: flex-start; }
 :is(.reveal.deck, .thumb-deck, .export-deck) .col { flex: 1 1 0; min-width: 0; }
 :is(.reveal.deck, .thumb-deck, .export-deck) .accent { color: var(--accent); }
-:is(.reveal.deck, .thumb-deck, .export-deck) a { color: var(--accent); text-decoration: underline; text-underline-offset: .15em; }
+:is(.reveal.deck, .thumb-deck, .export-deck) a { color: var(--accent); text-decoration: underline; text-underline-offset: .15em; overflow-wrap: anywhere; }
 :is(.reveal.deck, .thumb-deck, .export-deck) .red { color: #e5484d; }
 :is(.reveal.deck, .thumb-deck, .export-deck) .green { color: #2fa36b; }
 :is(.reveal.deck, .thumb-deck, .export-deck) .blue { color: #3e7bfa; }
@@ -2168,10 +2168,14 @@ function quadroDrawArrows(sec) {
     const W = 960, H = 540, n = pages.length;
     add(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
     obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    let an = 3 + 3 * n;
+    pages.forEach(p => { p.ann = (p.links || []).map(() => an++); });
+    const pstr = s => '(' + s.replace(/[^\x21-\x7e]/g, c => encodeURIComponent(c)).replace(/[\\()]/g, '\\$&') + ')';
     obj(2, '<< /Type /Pages /Kids [' + pages.map((_, i) => (3 + 3 * i) + ' 0 R').join(' ') + '] /Count ' + n + ' >>');
     pages.forEach((p, i) => {
       const pg = 3 + 3 * i, ct = pg + 1, im = pg + 2;
-      obj(pg, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${ct} 0 R >>`);
+      const annots = p.ann.length ? ' /Annots [' + p.ann.map(k => k + ' 0 R').join(' ') + ']' : '';
+      obj(pg, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${ct} 0 R${annots} >>`);
       const c = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
       obj(ct, `<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
       offs[im] = pos;
@@ -2179,7 +2183,11 @@ function quadroDrawArrows(sec) {
       add(p.jpg);
       add('\nendstream\nendobj\n');
     });
-    const total = 3 + 3 * n, xref = pos;
+    pages.forEach(p => (p.links || []).forEach((l, k) => {
+      const f = W / 1280, r = [l.x * f, H - (l.y + l.h) * f, (l.x + l.w) * f, H - l.y * f].map(v => v.toFixed(2));
+      obj(p.ann[k], `<< /Type /Annot /Subtype /Link /Rect [${r.join(' ')}] /Border [0 0 0] /A << /S /URI /URI ${pstr(l.url)} >> >>`);
+    }));
+    const total = an, xref = pos;
     let x = 'xref\n0 ' + total + '\n0000000000 65535 f \n';
     for (let k = 1; k < total; k++) x += String(offs[k]).padStart(10, '0') + ' 00000 n \n';
     add(x + `trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
@@ -2214,9 +2222,21 @@ function quadroDrawArrows(sec) {
         // html2canvas disegna male lo sfondo di un elemento in linea spezzato su due righe: lo togliamo solo lì
         frame.querySelectorAll('code, mark').forEach(c => { if (!c.closest('pre') && c.getClientRects().length > 1) { c.style.background = 'none'; c.style.padding = '0'; } });
         await new Promise(r => requestAnimationFrame(() => r()));
+        // rettangoli dei link, in pixel della slide (1280 × 720): diventano aree cliccabili nel PDF
+        const fr = frame.getBoundingClientRect(), links = [];
+        frame.querySelectorAll('a[href]').forEach(el => {
+          const u = el.href;
+          if (!/^(https?:|mailto:)/i.test(u)) return;
+          Array.prototype.forEach.call(el.getClientRects(), r => {
+            if (r.width > 1 && r.height > 1) {
+              const x0 = Math.max(0, r.left - fr.left), y0 = Math.max(0, r.top - fr.top), x1 = Math.min(1280, r.right - fr.left), y1 = Math.min(720, r.bottom - fr.top);
+              if (x1 - x0 > 1 && y1 - y0 > 1) links.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, url: u });
+            }
+          });
+        });
         const canvas = await html2canvas(frame, { scale: 1.5, backgroundColor: '#ffffff', logging: false, windowWidth: 1280, windowHeight: 720 });
         const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.92));
-        pages.push({ jpg: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height });
+        pages.push({ jpg: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height, links });
       }
     } finally { host.remove(); }
     return makePdf(pages);
