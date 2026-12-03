@@ -482,7 +482,8 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
     <div class="msg" id="dlgMsg" role="status"></div>
     <div class="row">
       <button class="btn primary" id="dlgCopy" type="button">Copia</button>
-      <button class="btn" id="dlgFile" type="button" title="Scarica un file .json con tutto, immagini comprese">Scarica file</button>
+      <button class="btn" id="dlgFile" type="button" title="Scarica un file .json con tutto, immagini comprese">Salva su file</button>
+      <button class="btn" id="dlgFromFile" type="button" title="Apre un file .json salvato da qui o un .html esportato da Quadro">Carica da file</button>
       <button class="btn" id="dlgOpt" type="button" title="Riduce le immagini a 1920 px al massimo e le ricodifica se conviene">Ottimizza immagini</button>
       <button class="btn" id="dlgLoad" type="button">Carica dal testo</button>
       <button class="btn" id="dlgDemo" type="button">Ripristina l'esempio</button>
@@ -602,7 +603,8 @@ function mdRender(src, assets, opts) {
     s = s.replace(/\[([^\]]+)\]\{([^}]*)\}/g, (m, t, a) => `<span${attrs(a)}>${t}</span>`);
     s = s.replace(/==([^=]+)==/g, '<mark>$1</mark>');
     s = s.replace(/\+\+([^+]+)\+\+/g, '<u>$1</u>');
-    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    s = s.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>')
+         .replace(/\*\*((?:[^*]|\*(?!\*))+?)\*\*/g, '<strong>$1</strong>')
          .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
     return s.replace(/\u0000(\d+)\u0000/g, (m, i) => hold[+i]);
   }
@@ -1915,7 +1917,8 @@ function quadroDrawArrows(sec) {
     }
   }
   $('#btnOpen').onclick = () => $('#fileDeck').click();
-  $('#fileDeck').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; openDeckFile(f); });
+  $('#dlgFromFile').onclick = () => $('#fileDeck').click();
+  $('#fileDeck').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f && !dlg.hidden) dlg.hidden = true; openDeckFile(f); });
   const hasFiles = e => e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0;
   addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); document.body.classList.add('drop-on'); } });
   addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop-on'); });
@@ -2065,7 +2068,7 @@ function quadroDrawArrows(sec) {
     el.href = url; el.download = (state.title || 'presentazione').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') + '.json';
     document.body.append(el); el.click(); el.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    say('File salvato. Si riapre con "Apri…".');
+    say('File salvato. Si riapre con "Carica da file" o con "Apri…".');
   };
   $('#dlgDemo').onclick = () => { replaceDeck(DEMO); dlgText.value = JSON.stringify(state, null, 1); say('Esempio ripristinato.'); };
 
