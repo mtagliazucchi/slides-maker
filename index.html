@@ -477,10 +477,13 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
     <h2 id="dlgTitle">Salva e carica</h2>
     <p>Il testo qui sotto contiene tutta la presentazione. Copialo per conservarla, oppure incolla un testo salvato e premi Carica. Nel browser la presentazione si salva da sola, ma solo su questo dispositivo.</p>
+    <div class="msg" id="dlgInfo"></div>
     <textarea id="dlgText" spellcheck="false" aria-label="Contenuto della presentazione in formato JSON"></textarea>
     <div class="msg" id="dlgMsg" role="status"></div>
     <div class="row">
       <button class="btn primary" id="dlgCopy" type="button">Copia</button>
+      <button class="btn" id="dlgFile" type="button" title="Scarica un file .json con tutto, immagini comprese">Scarica file</button>
+      <button class="btn" id="dlgOpt" type="button" title="Riduce le immagini a 1920 px al massimo e le ricodifica se conviene">Ottimizza immagini</button>
       <button class="btn" id="dlgLoad" type="button">Carica dal testo</button>
       <button class="btn" id="dlgDemo" type="button">Ripristina l'esempio</button>
       <button class="btn" id="dlgClose" type="button" style="margin-left:auto">Chiudi</button>
@@ -1680,9 +1683,16 @@ function quadroDrawArrows(sec) {
   }
   const dlg = $('#dlg'), dlgText = $('#dlgText'), dlgMsg = $('#dlgMsg');
   function say(t, bad) { dlgMsg.textContent = t; dlgMsg.classList.toggle('bad', !!bad); }
+  const kb = n => (n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
+  function dlgInfo() {
+    const ids = Object.keys(state.assets), imgBytes = ids.reduce((s, k) => s + state.assets[k].length, 0);
+    $('#dlgInfo').textContent = 'Testo: ' + kb(dlgText.value.length) + (ids.length ? ' · di cui immagini: ' + ids.length + ', ' + kb(imgBytes) + ' (incorporate come testo)' : ' · nessuna immagine');
+    $('#dlgOpt').hidden = !ids.length;
+  }
   function openDlg() {
     dlgText.value = JSON.stringify(state, null, 1);
     say('');
+    dlgInfo();
     dlg.hidden = false;
     $('#dlgCopy').focus();
   }
@@ -1771,16 +1781,26 @@ function quadroDrawArrows(sec) {
       r.readAsDataURL(file);
     });
   }
+  // Riduce l'immagine: al massimo 1920 px di larghezza (la slide è larga 1280) e, se conviene, WebP.
+  // Restituisce la versione più piccola tra l'originale e quella ricodificata.
+  const IMG_MAX = 1920;
   function shrink(url, type) {
     return new Promise(res => {
+      if (!/^image\/(png|jpe?g|webp)$/.test(type || (/^data:([^;,]+)/.exec(url) || [])[1] || '')) return res(url);
       const im = new Image();
       im.onload = () => {
-        const max = 2400;
-        if (im.naturalWidth <= max) return res(url);
-        const k = max / im.naturalWidth, c = document.createElement('canvas');
-        c.width = max; c.height = Math.round(im.naturalHeight * k);
-        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-        res(c.toDataURL(type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.92));
+        try {
+          const k = Math.min(1, IMG_MAX / im.naturalWidth), c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          const cand = [c.toDataURL('image/webp', 0.9)];
+          if (!/^data:image\/webp/.test(cand[0])) cand.length = 0;            // il browser non sa scrivere WebP
+          if (/jpe?g/.test(type || url.slice(0, 20))) cand.push(c.toDataURL('image/jpeg', 0.88));
+          else if (k < 1) cand.push(c.toDataURL('image/png'));
+          let best = url;
+          cand.forEach(u => { if (u.length < best.length * 0.92) best = u; });
+          res(best);
+        } catch (e) { res(url); }
       };
       im.onerror = () => res(url);
       im.src = url;
@@ -2028,6 +2048,24 @@ function quadroDrawArrows(sec) {
       replaceDeck(o);
       say('Presentazione caricata.');
     } catch (e) { say('Testo non valido: ' + e.message + '.', true); }
+  };
+  $('#dlgOpt').onclick = async () => {
+    const ids = Object.keys(state.assets);
+    const before = ids.reduce((s, k) => s + state.assets[k].length, 0);
+    say('Ottimizzo ' + ids.length + ' immagini…');
+    for (const k of ids) state.assets[k] = await shrink(state.assets[k]);
+    const after = ids.reduce((s, k) => s + state.assets[k].length, 0);
+    assetsChanged();
+    dlgText.value = JSON.stringify(state, null, 1);
+    dlgInfo();
+    say(after < before ? 'Immagini ridotte da ' + kb(before) + ' a ' + kb(after) + '.' : 'Le immagini erano già ottimizzate.');
+  };
+  $('#dlgFile').onclick = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(state)], { type: 'application/json' })), el = document.createElement('a');
+    el.href = url; el.download = (state.title || 'presentazione').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') + '.json';
+    document.body.append(el); el.click(); el.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    say('File salvato. Si riapre con "Apri…".');
   };
   $('#dlgDemo').onclick = () => { replaceDeck(DEMO); dlgText.value = JSON.stringify(state, null, 1); say('Esempio ripristinato.'); };
 
