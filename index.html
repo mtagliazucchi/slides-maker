@@ -530,6 +530,7 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
     <div class="row">
       <button class="btn primary" id="libNew" type="button">Nuova presentazione in una nuova scheda</button>
       <button class="btn" id="libGuide" type="button">Apri la guida in una nuova scheda</button>
+      <button class="btn" id="libGuideReset" type="button" title="Rimette la guida com'era in origine, cancellando le modifiche fatte alla guida">Ripristina guida originale</button>
     </div>
     <div id="libList" class="liblist"></div>
     <div class="row"><button class="btn" id="libClose" type="button" style="margin-left:auto">Chiudi</button></div>
@@ -2241,6 +2242,19 @@ function quadroDrawArrows(sec) {
   $('#libClose').onclick = () => { libDlg.hidden = true; };
   libDlg.addEventListener('click', e => { if (e.target === libDlg) libDlg.hidden = true; });
   $('#libGuide').onclick = () => { ensureGuide(); if (busy('guida') || SLOT === 'guida') { toast('La guida è già aperta in una scheda.'); return; } openSlotTab('guida'); setTimeout(renderLib, 600); };
+  $('#libGuideReset').onclick = () => {
+    if (SLOT !== 'guida' && busy('guida')) { toast('La guida è aperta in un\'altra scheda: chiudila e riprova.'); return; }
+    if (!confirm('Ripristinare la guida originale? Le modifiche fatte alla guida andranno perse.')) return;
+    if (SLOT === 'guida') {
+      replaceDeck(DEMO);
+      persist();
+    } else {
+      wr(LS_PFX + 'guida', JSON.stringify(DEMO));
+      const idx = readIdx(); idx.guida = { t: DEMO.title || 'Guida a Quadro', n: DEMO.slides.length, m: 0 }; wr(IDX_KEY, JSON.stringify(idx));
+    }
+    renderLib();
+    toast('Guida ripristinata.');
+  };
   $('#libNew').onclick = newInTab;
   libList.addEventListener('click', e => {
     const b = e.target.closest('button');
