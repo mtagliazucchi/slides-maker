@@ -290,6 +290,10 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
 :is(.reveal.deck, .thumb-deck, .export-deck) ul, :is(.reveal.deck, .thumb-deck, .export-deck) ol { display: block; margin: 0 0 .7em; padding-left: 1.2em; text-align: left; }
 :is(.reveal.deck, .thumb-deck, .export-deck) li { margin: .3em 0; }
 :is(.reveal.deck, .thumb-deck, .export-deck) li::marker { color: var(--accent); }
+:is(.reveal.deck, .thumb-deck, .export-deck) li > ul, :is(.reveal.deck, .thumb-deck, .export-deck) li > ol { margin: .15em 0 .1em; }
+:is(.reveal.deck, .thumb-deck, .export-deck) li li { margin: .18em 0; }
+:is(.reveal.deck, .thumb-deck, .export-deck) li > ul { list-style-type: circle; }
+:is(.reveal.deck, .thumb-deck, .export-deck) li li > ul { list-style-type: square; }
 :is(.reveal.deck, .thumb-deck, .export-deck) code { font-family: 'JetBrains Mono', ui-monospace, monospace; background: var(--code); padding: .04em .3em; border-radius: 6px; font-size: .78em; text-transform: none; }
 :is(.reveal.deck, .thumb-deck, .export-deck) pre { width: 100%; margin: .3em 0 .7em; box-shadow: none; background: var(--code); border-radius: 12px; padding: 18px 22px; font-size: 24px; line-height: 1.5; }
 :is(.reveal.deck, .thumb-deck, .export-deck) pre code { background: none; padding: 0; font-size: 1em; max-height: none; }
@@ -355,6 +359,8 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
 :is(.reveal.deck, .thumb-deck, .export-deck) .shape.gray { background: #8b949e; color: #fff; opacity: 1; }
 :is(.reveal.deck, .thumb-deck, .export-deck) .shape.muted { background: var(--muted); color: #fff; opacity: 1; }
 :is(.reveal.deck, .thumb-deck, .export-deck) .err { color: #e5534b; font-family: monospace; }
+/* un passo già comparso non resta su un livello a parte: lì il browser lo rasterizza a scala 1 e lo ingrandisce, e le formule sfocano */
+:is(.reveal.deck, .thumb-deck, .export-deck) .fragment.visible { will-change: auto !important; }
 .reveal.deck.edit-all .fragment { opacity: 1 !important; visibility: visible !important; transform: none !important; }
 .reveal.deck .controls { color: var(--accent); }
 .reveal.deck .progress { color: var(--accent); }
@@ -771,16 +777,33 @@ function mdRender(src, assets, opts) {
       }
 
       if (/^\s*([-*+]|\d+\.)\s+/.test(l)) {
-        const ordered = /^\s*\d+\./.test(l);
-        const items = [];
-        while (i < lines.length && (m = lines[i].match(/^\s*([-*+]|\d+\.)\s+(.*)$/))) {
-          const frag = m[1] === '+';
-          const [t, at] = splitAttr(m[2]);
-          const a = attrs(at, frag ? 'fragment' : '');
-          items.push(mk(`<li${a}>${inline(t)}</li>`, idx[i], idx[i]));
-          i++;
-        }
-        out.push(mk(ordered ? `<ol${attrs(pendAt)}>${items.join('')}</ol>` : `<ul${attrs(pendAt)}>${items.join('')}</ul>`, idx[s0], idx[i - 1]));
+        const LI = /^(\s*)([-*+]|\d+\.)\s+(.*)$/;
+        const wid = s => s.replace(/\t/g, '    ').length;
+        // elenco con livelli: una riga più rientrata della precedente apre un elenco dentro quella voce
+        const list = (ind, top) => {
+          const ordered = /^\s*\d+\./.test(lines[i]);
+          const items = [];
+          let mm;
+          while (i < lines.length && (mm = lines[i].match(LI))) {
+            const cur = wid(mm[1]);
+            if (cur < ind) break;
+            const frag = mm[2] === '+';
+            const [t, at] = splitAttr(mm[3]);
+            const a = attrs(at, frag ? 'fragment' : '');
+            const at0 = i;
+            i++;
+            let inner = '';
+            const nx = i < lines.length ? lines[i].match(LI) : null;
+            if (nx && wid(nx[1]) > cur) inner = list(wid(nx[1]), false);
+            items.push(mk(`<li${a}>${inline(t)}${inner}</li>`, idx[at0], idx[at0]));
+          }
+          const tag = ordered ? 'ol' : 'ul';
+          return `<${tag}${top ? attrs(pendAt) : ''}>${items.join('')}</${tag}>`;
+        };
+        const s1 = i;
+        const html1 = list(wid(l.match(LI)[1]), true);
+        out.push(mk(html1, idx[s0], idx[i - 1]));
+        void s1;
         continue;
       }
 
