@@ -1045,15 +1045,19 @@ function quadroDrawArrows(sec) {
       assets
     };
   }
-  let saveTimer = 0;
+  let saveTimer = 0, forkMarked = false;
   let saveDirty = false;
+  const hash = s => { let h = 5381; s = String(s || ''); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h + ':' + s.length; };
   function persist() {
     clearTimeout(saveTimer);
     saveDirty = false;
     try {
       localStorage.setItem(LS_PFX + SLOT, JSON.stringify(state, (k, v) => (k === 'assets' ? undefined : v)));
       const idx = readIdx();
+      const prevB = idx[SLOT] && idx[SLOT].b;
       idx[SLOT] = { t: state.title, n: state.slides.length, m: Date.now() };
+      if (prevB) idx[SLOT].b = prevB;
+      else if (FORK_RAW && !forkMarked) { forkMarked = true; idx[SLOT].b = hash(rd(LS_PFX + SLOT)); }
       wr(IDX_KEY, JSON.stringify(idx));
     } catch (e) { /* senza archivio il lavoro resta in pagina */ }
   }
@@ -2182,6 +2186,27 @@ function quadroDrawArrows(sec) {
     if (m < 1440) return Math.round(m / 60) + ' h fa';
     return new Date(ms).toLocaleDateString('it-IT');
   }
+  // toglie dall'elenco le presentazioni mai toccate: vuote create con "Nuova scheda" o copie di una scheda duplicata rimaste identiche
+  function pruneUntouched() {
+    const idx = readIdx();
+    let changed = false;
+    Object.keys(idx).forEach(id => {
+      if (id === 'guida' || id === 'main' || id === SLOT || busy(id)) return;
+      const e = idx[id], raw = rd(LS_PFX + id);
+      let drop = !raw;
+      if (raw && Date.now() - (e.m || 0) > 20000) {
+        if (e.b && hash(raw) === e.b) drop = true;
+        else if (e.n === 1 && e.t === BLANK.title) {
+          try { const o = JSON.parse(raw); drop = o.slides.length === 1 && o.slides[0].md === BLANK.slides[0].md; } catch (er) { drop = false; }
+        }
+      }
+      if (!drop) return;
+      try { localStorage.removeItem(LS_PFX + id); localStorage.removeItem(LIVE + id); } catch (er) { /* ok */ }
+      delete idx[id]; changed = true;
+      idbDel(akey(id)).catch(() => {});
+    });
+    if (changed) wr(IDX_KEY, JSON.stringify(idx));
+  }
   function ensureGuide() {
     if (rd(LS_PFX + 'guida')) return;
     wr(LS_PFX + 'guida', JSON.stringify(DEMO));
@@ -2199,6 +2224,7 @@ function quadroDrawArrows(sec) {
   }
   function renderLib() {
     if (saveDirty || !readIdx()[SLOT]) persist();
+    pruneUntouched();
     ensureGuide();
     const idx = readIdx();
     const ids = Object.keys(idx).filter(k => rd(LS_PFX + k)).sort((x, y) => (idx[y].m || 0) - (idx[x].m || 0));
@@ -2743,6 +2769,7 @@ function quadroDrawArrows(sec) {
   let closing = false;
   const beat = () => { if (!closing) wr(LIVE + SLOT, TAB + '|' + Date.now()); };
   beat();
+  setTimeout(pruneUntouched, 1500);
   setInterval(beat, 3000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') beat(); });
   addEventListener('pageshow', e => { if (e.persisted) { closing = false; beat(); } });
