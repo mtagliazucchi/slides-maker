@@ -445,8 +445,8 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
       <div>
         <h2>Immagini</h2>
         <div class="row">
-          <button class="btn sm" id="btnImg" type="button">Carica PNG o PDF</button>
-          <input type="file" id="fileImg" accept="image/png,image/jpeg,image/webp,application/pdf" hidden>
+          <button class="btn sm" id="btnImg" type="button">Carica immagine, GIF, SVG o PDF</button>
+          <input type="file" id="fileImg" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.svg,.gif,application/pdf" hidden>
         </div>
         <div class="msg" id="imgMsg" role="status"></div>
         <div class="gal" id="gal"></div>
@@ -2032,6 +2032,20 @@ function quadroDrawArrows(sec) {
     while (state.assets[id]) id = base + '-' + n++;
     return id;
   }
+  function svgToURL(text) {
+    try {
+      const doc = new DOMParser().parseFromString(text, 'image/svg+xml'), r = doc.documentElement;
+      if (r && r.nodeName.toLowerCase() === 'svg' && !doc.querySelector('parsererror')) {
+        const vb = (r.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+        if ((!r.getAttribute('width') || !r.getAttribute('height')) && vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+          r.setAttribute('width', String(vb[2])); r.setAttribute('height', String(vb[3]));
+        }
+        if (!r.getAttribute('xmlns')) r.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        text = new XMLSerializer().serializeToString(r);
+      }
+    } catch (e) { /* lo uso così com'è */ }
+    return 'data:image/svg+xml;base64,' + bytesToB64(new TextEncoder().encode(text));
+  }
   function readURL(file) {
     return new Promise((res, rej) => {
       const r = new FileReader();
@@ -2111,6 +2125,20 @@ function quadroDrawArrows(sec) {
           structural();
           deck.slide(cur, 0);
         }, 'Una slide per pagina');
+      } else if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
+        // l'SVG resta com'è, quindi le sue animazioni continuano a muoversi; solo se manca la dimensione la ricavo dal viewBox
+        const url = svgToURL(await file.text());
+        const id = uniqueId(file.name);
+        state.assets[id] = url;
+        assetsChanged();
+        imgMsg('Caricato: ' + id + ' (SVG: le animazioni restano attive). Clicca la miniatura per inserirlo.');
+      } else if (file.type === 'image/gif' || /\.gif$/i.test(file.name)) {
+        // la GIF non si ricodifica, altrimenti perde il movimento
+        const url = await readURL(file);
+        const id = uniqueId(file.name);
+        state.assets[id] = url;
+        assetsChanged();
+        imgMsg('Caricata: ' + id + ' (GIF animata, ' + kb(url.length) + ').' + (url.length > 6e6 ? ' È pesante: rallenta il salvataggio e lo spazio nel browser.' : '') + ' Clicca la miniatura per inserirla.', url.length > 6e6);
       } else if (/^image\//.test(file.type)) {
         const url = await shrink(await readURL(file), file.type);
         const id = uniqueId(file.name);
@@ -2118,7 +2146,7 @@ function quadroDrawArrows(sec) {
         assetsChanged();
         imgMsg('Caricata: ' + id + '. Clicca la miniatura per inserirla.');
       } else {
-        imgMsg('Formato non supportato: usa PNG, JPG, WebP o PDF.', true);
+        imgMsg('Formato non supportato: usa PNG, JPG, WebP, GIF, SVG o PDF.', true);
       }
     } catch (e) {
       imgMsg('Caricamento non riuscito: ' + (e && e.message ? e.message : 'file non leggibile') + '.', true);
@@ -2361,8 +2389,8 @@ function quadroDrawArrows(sec) {
   }
   const encPath = p => p.split('/').map(encodeURIComponent).join('/');
   const utf8 = s => new TextEncoder().encode(s);
-  const MIME_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
-  const EXT_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
+  const MIME_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg' };
+  const EXT_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml' };
   function b64ToBytes(b64) {
     const bin = atob(b64), out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -2515,7 +2543,7 @@ function quadroDrawArrows(sec) {
       o.assets = {};
       const list = await ghListDir(base + '/assets', c.branch);
       for (const e2 of list) {
-        const m = /^([\w-]+)\.(png|jpe?g|webp|gif)$/i.exec(e2.name);
+        const m = /^([\w-]+)\.(png|jpe?g|webp|gif|svg)$/i.exec(e2.name);
         if (!m || e2.type !== 'file') continue;
         const rr = await gh('/contents/' + encPath(e2.path) + '?ref=' + encodeURIComponent(c.branch), { raw: true });
         o.assets[m[1]] = 'data:' + EXT_MIME[m[2].toLowerCase()] + ';base64,' + bytesToB64(new Uint8Array(await rr.arrayBuffer()));
