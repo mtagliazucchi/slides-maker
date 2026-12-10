@@ -2688,7 +2688,7 @@ function quadroDrawArrows(sec) {
     const ids = chains();
     return state.slides.map((s, i) => `<section${sectionAttrs(s, forThumb ? null : ids[i], forThumb)}>${html(s.md)}</section>`).join('\n');
   }
-  const EXPORT_INIT = "var deck=new Reveal({width:1280,height:720,margin:0,display:'flex',center:false,controls:true,progress:true,slideNumber:false,hash:true,history:false,transition:'slide',backgroundTransition:'fade',autoAnimate:true,autoAnimateEasing:'ease',autoAnimateDuration:0.9,autoAnimateStyles:" + JSON.stringify(AA_STYLES) + ",fragments:true,viewDistance:50,mobileViewDistance:50,pdfMaxPagesPerSlide:1});" +
+  const EXPORT_INIT = "var deck=new Reveal({width:1280,height:720,margin:0,minScale:0.05,maxScale:8,display:'flex',center:false,controls:true,progress:true,slideNumber:false,hash:true,history:false,transition:'slide',backgroundTransition:'fade',autoAnimate:true,autoAnimateEasing:'ease',autoAnimateDuration:0.9,autoAnimateStyles:" + JSON.stringify(AA_STYLES) + ",fragments:true,viewDistance:50,mobileViewDistance:50,pdfMaxPagesPerSlide:1});" +
     "deck.initialize().then(function(){var d=function(){document.querySelectorAll('.reveal .slides section').forEach(function(s){try{quadroDrawArrows(s)}catch(e){}})};d();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(d);});";
   async function buildHTML() {
     const r = await fetch('vendor/reveal.js');
