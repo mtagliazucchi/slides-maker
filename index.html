@@ -121,7 +121,9 @@ select { padding-right: 6px; }
 
 .work { display: grid; grid-template-columns: 184px minmax(0, 1fr) 460px; min-height: 0; }
 
-.thumbs { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--ui-panel); border-right: 1px solid var(--ui-line); min-height: 0; }
+.thumb-add { position: sticky; top: 0; z-index: 5; margin: 0 -12px; padding: 12px 12px 8px; background: var(--ui-panel); display: flex; flex-direction: column; }
+.thumb-add .btn { width: 100%; }
+.thumbs { overflow-y: auto; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; background: var(--ui-panel); border-right: 1px solid var(--ui-line); min-height: 0; }
 .thumb-list { display: flex; flex-direction: column; gap: 10px; }
 .thumb { display: flex; gap: 6px; align-items: flex-start; padding: 5px; border-radius: 9px; border: 2px solid transparent; cursor: pointer; flex: none; }
 .thumb { position: relative; }
@@ -252,6 +254,9 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
   .stage { width: 100cqw; }
   .thumbs { order: 2; flex-direction: row; overflow-x: auto; overflow-y: hidden; border-right: 0; border-top: 1px solid var(--ui-line); }
   .thumb-list { flex-direction: row; }
+  .thumbs { padding: 12px; }
+  .thumb-add { top: auto; left: -12px; margin: 0 0 0 -12px; padding: 0 8px 0 12px; }
+  .thumb-add .btn { height: 100%; width: auto; }
   .panel { order: 3; border-left: 0; border-top: 1px solid var(--ui-line); }
   #src { min-height: 200px; }
 }
@@ -395,7 +400,7 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
   </header>
   <main class="work">
     <aside class="thumbs" aria-label="Elenco delle slide">
-      <button class="btn" id="btnAdd" type="button">+ Nuova slide</button>
+      <div class="thumb-add"><button class="btn" id="btnAdd" type="button">+ Nuova slide</button></div>
       <div class="thumb-list" id="thumbList"></div>
     </aside>
     <section class="center" id="center">
