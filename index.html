@@ -109,6 +109,13 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .title-in { flex: 1 1 200px; min-width: 0; max-width: 420px; border: 1px solid transparent; background: transparent; padding: 6px 8px; border-radius: 6px; font-weight: 600; }
 .title-in:hover { border-color: var(--ui-line); }
 .bar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.menu-wrap { position: relative; }
+.menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 240px; background: var(--ui-panel); border: 1px solid var(--ui-line); border-radius: 10px; padding: 6px; z-index: 150; box-shadow: 0 8px 28px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 2px; }
+.menu[hidden] { display: none; }
+.menu hr { border: 0; border-top: 1px solid var(--ui-line); margin: 4px 2px; }
+.mi { display: flex; justify-content: space-between; align-items: center; gap: 16px; text-align: left; background: transparent; border: 0; border-radius: 6px; padding: 7px 10px; cursor: pointer; color: inherit; }
+.mi:hover, .mi:focus-visible { background: var(--ui-field); }
+.mi kbd { font: 11px 'JetBrains Mono', monospace; color: var(--ui-muted); }
 .field-inline { display: flex; align-items: center; gap: 6px; color: var(--ui-muted); }
 
 select, .btn, .chip { background: var(--ui-field); border: 1px solid var(--ui-line); border-radius: 7px; padding: 6px 10px; cursor: pointer; }
@@ -390,13 +397,20 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
       </label>
       <button class="btn" id="btnUndo" type="button" title="Annulla (Ctrl+Z)" aria-label="Annulla" disabled>↶</button>
       <button class="btn" id="btnRedo" type="button" title="Ripeti (Ctrl+Maiusc+Z o Ctrl+Y)" aria-label="Ripeti" disabled>↷</button>
-      <button class="btn" id="btnLib" type="button" title="Le presentazioni salvate in questo browser: aprile in più schede, anche la guida">Presentazioni</button>
-      <button class="btn" id="btnNew" type="button" title="Inizia una presentazione vuota">Nuova</button>
-      <button class="btn" id="btnOpen" type="button" title="Apri un file .html esportato da Quadro, oppure un .json">Apri…</button>
       <input type="file" id="fileDeck" accept=".html,.htm,.json,text/html,application/json" hidden>
-      <button class="btn" id="btnGh" type="button" title="Salva questa presentazione in un repository GitHub con un commit, o aprine una dal repository">GitHub</button>
-      <button class="btn" id="btnData" type="button">Salva e carica</button>
-      <button class="btn" id="btnExport" type="button">Esporta</button>
+      <div class="menu-wrap">
+        <button class="btn" id="btnFile" type="button" aria-haspopup="true" aria-expanded="false">File ▾</button>
+        <div class="menu" id="fileMenu" role="menu" hidden>
+          <button class="mi" id="btnNew" type="button" role="menuitem" title="Una presentazione vuota, qui o in una nuova scheda">Nuova presentazione…</button>
+          <button class="mi" id="btnLib" type="button" role="menuitem" title="Le presentazioni salvate in questo browser, una per scheda">Le mie presentazioni…</button>
+          <hr>
+          <button class="mi" id="btnOpen" type="button" role="menuitem" title="Da file, da testo incollato o da GitHub">Apri… <kbd>Ctrl+O</kbd></button>
+          <button class="mi" id="btnSave" type="button" role="menuitem" title="Su file, come testo o su GitHub">Salva… <kbd>Ctrl+S</kbd></button>
+          <button class="mi" id="btnExport" type="button" role="menuitem" title="PDF o HTML da presentare">Esporta…</button>
+          <hr>
+          <button class="mi" id="libGuide" type="button" role="menuitem" title="Apre la guida in una nuova scheda">Guida</button>
+        </div>
+      </div>
       <button class="btn primary" id="btnPresent" type="button">Presenta</button>
     </div>
   </header>
@@ -519,20 +533,43 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
   <button class="fb" type="button" data-f="bigger" title="Testo più grande">A+</button>
   <button class="fb" type="button" data-f="clear" title="Toglie colore e dimensione dalla selezione">✕</button>
 </div>
+<div class="overlay" id="opnDlg" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="opnTitle">
+    <h2 id="opnTitle">Apri</h2>
+    <p>La presentazione aperta sostituisce quella di questa scheda. Per tenerle tutte e due usa <b>File → Le mie presentazioni…</b>.</p>
+    <div class="row">
+      <button class="btn primary" id="dlgFromFile" type="button" title="Apre un file .json salvato da qui o un .html esportato da Quadro">Da file…</button>
+      <button class="btn" id="btnData" type="button" title="Incolla il testo di una presentazione salvata">Da testo incollato…</button>
+      <button class="btn" id="openGh" type="button" title="Apre una presentazione da un repository GitHub">Da GitHub…</button>
+      <button class="btn" id="opnClose" type="button" style="margin-left:auto">Chiudi</button>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="savDlg" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="savTitle">
+    <h2 id="savTitle">Salva</h2>
+    <p>Nel browser la presentazione si salva da sola, ma solo su questo dispositivo. Per conservarla altrove salvala qui.</p>
+    <div class="msg" id="savInfo"></div>
+    <div class="row">
+      <button class="btn primary" id="dlgFile" type="button" title="Scarica un file .json con tutto, immagini comprese (Ctrl+S)">Su file (.json)</button>
+      <button class="btn" id="savText" type="button" title="Mostra tutta la presentazione come testo da copiare">Come testo…</button>
+      <button class="btn" id="btnGh" type="button" title="Salva questa presentazione in un repository GitHub con un commit">Su GitHub…</button>
+      <button class="btn" id="dlgOpt" type="button" title="Riduce le immagini a 1920 px al massimo e le ricodifica se conviene">Ottimizza immagini</button>
+    </div>
+    <div class="msg" id="savMsg" role="status"></div>
+    <div class="row"><button class="btn" id="savClose" type="button" style="margin-left:auto">Chiudi</button></div>
+  </div>
+</div>
 <div class="overlay" id="dlg" hidden>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
-    <h2 id="dlgTitle">Salva e carica</h2>
-    <p>Il testo qui sotto contiene tutta la presentazione. Copialo per conservarla, oppure incolla un testo salvato e premi Carica. Nel browser la presentazione si salva da sola, ma solo su questo dispositivo.</p>
+    <h2 id="dlgTitle">Testo della presentazione</h2>
+    <p>Il testo qui sotto contiene tutta la presentazione. Copialo per conservarla, oppure incolla un testo salvato e premi Carica.</p>
     <div class="msg" id="dlgInfo"></div>
     <textarea id="dlgText" spellcheck="false" aria-label="Contenuto della presentazione in formato JSON"></textarea>
     <div class="msg" id="dlgMsg" role="status"></div>
     <div class="row">
       <button class="btn primary" id="dlgCopy" type="button">Copia</button>
-      <button class="btn" id="dlgFile" type="button" title="Scarica un file .json con tutto, immagini comprese">Salva su file</button>
-      <button class="btn" id="dlgFromFile" type="button" title="Apre un file .json salvato da qui o un .html esportato da Quadro">Carica da file</button>
-      <button class="btn" id="dlgOpt" type="button" title="Riduce le immagini a 1920 px al massimo e le ricodifica se conviene">Ottimizza immagini</button>
       <button class="btn" id="dlgLoad" type="button">Carica dal testo</button>
-      <button class="btn" id="dlgDemo" type="button">Ripristina l'esempio</button>
       <button class="btn" id="dlgClose" type="button" style="margin-left:auto">Chiudi</button>
     </div>
   </div>
@@ -540,10 +577,9 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
 <div class="overlay" id="libDlg" hidden>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="libTitle">
     <h2 id="libTitle">Presentazioni</h2>
-    <p>Ogni scheda del browser lavora su una presentazione sua, e si salva da sola. Così puoi tenere aperta la guida in una scheda e la tua presentazione in un'altra. Le presentazioni restano in questo browser, su questo dispositivo: per conservarle altrove usa <b>Esporta</b>.</p>
+    <p>Ogni scheda del browser lavora su una presentazione sua, e si salva da sola. Così puoi tenere aperta la guida in una scheda e la tua presentazione in un'altra. Le presentazioni restano in questo browser, su questo dispositivo: per conservarle altrove usa <b>File → Salva…</b> o <b>Esporta…</b>.</p>
     <div class="row">
-      <button class="btn primary" id="libNew" type="button">Nuova presentazione in una nuova scheda</button>
-      <button class="btn" id="libGuide" type="button">Apri la guida in una nuova scheda</button>
+      <button class="btn" id="libDemo" type="button" title="Sostituisce la presentazione di questa scheda con l'esempio">Ripristina l'esempio</button>
       <button class="btn" id="libGuideReset" type="button" title="Rimette la guida com'era in origine, cancellando le modifiche fatte alla guida">Ripristina guida originale</button>
     </div>
     <div id="libList" class="liblist"></div>
@@ -579,9 +615,10 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
 <div class="overlay" id="newDlg" hidden>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="newTitle">
     <h2 id="newTitle">Nuova presentazione</h2>
-    <p>La presentazione attuale viene sostituita da una vuota, con una sola slide, e le immagini caricate vengono tolte. Prima di continuare salvala con <b>Esporta</b> (HTML) o con <b>Salva e carica</b>, se ti serve. Dopo la creazione hai qualche secondo per annullare.</p>
+    <p>La presentazione attuale viene sostituita da una vuota, con una sola slide, e le immagini caricate vengono tolte. Se ti serve, salvala prima con <b>File → Salva…</b>. Dopo la creazione hai qualche secondo per annullare. Oppure aprine una vuota in una nuova scheda, senza toccare questa.</p>
     <div class="row">
-      <button class="btn primary" id="newOk" type="button">Crea presentazione vuota</button>
+      <button class="btn primary" id="newOk" type="button">Sostituisci questa presentazione</button>
+      <button class="btn" id="libNew" type="button">Vuota in una nuova scheda</button>
       <button class="btn" id="newCancel" type="button" style="margin-left:auto">Annulla</button>
     </div>
   </div>
@@ -601,7 +638,7 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
 </div>
 <div id="toastHost"></div>
 
-<script type="application/json" id="demo">{"title": "Guida a Quadro", "theme": "carta", "slides": [{"va": "center", "md": "# Guida a Quadro {#titolo}\n\nCome scrivere, animare e illustrare le slide {.muted #sottotitolo}\n\n**Nome Cognome**, Nome Cognome {#autori}\n\nIstituto o ente, città, data {.muted #ente}"}, {"md": "## Come si scrive una slide\n\n+ Un `#` all'inizio della riga fa un **titolo**\n+ Un `-` o un `+` fa un elenco; il `+` compare un punto alla volta\n+ Le formule si scrivono in LaTeX: $E = mc^2$ nel testo, oppure a blocco\n+ Clicca un testo sulla slide per modificarlo lì (Ctrl+Invio chiude, Esc annulla)\n+ Le slide seguenti mostrano colori, titolo, temi, animazioni e immagini\n\n$$\n\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}\n$$ {#formula}"}, {"md": "## Grassetto, corsivo e colori\n\n:::cols\n**grassetto** e *corsivo*\n\n==testo evidenziato==\n\n[testo rosso]{.red}, [verde]{.green}, [blu]{.blue}, [arancione]{.orange}\n\n[un colore a scelta]{c=#c2255c}\n\n[piccolo]{.small} e [grande]{.big}\n|||\n```\n**grassetto** e *corsivo*\n\n==testo evidenziato==\n\n[testo rosso]{.red}\n[verde]{.green} [blu]{.blue}\n\n[un colore a scelta]{c=#c2255c}\n\n[piccolo]{.small} [grande]{.big}\n```\n:::\n\nAltri colori pronti: `accent`, `orange`, `muted`. Il **grassetto** ha il colore del testo; per colorarlo: `[**testo**]{c=red}`. {.muted s=24}"}, {"md": "## Titolo, autori e loghi\n\n:::cols\n+ Carica i loghi con **Carica PNG o PDF** nel pannello a destra\n+ Gli autori sono paragrafi normali sotto il sottotitolo\n+ Metti i loghi in un blocco `:::logos`: restano in fila, alti uguali\n+ Per un logo nell'angolo in alto a destra usa la classe `logo`\n|||\n```\n# Titolo {#titolo}\n\nSottotitolo {.muted}\n\n**Nome Cognome**, Nome Cognome\n\nIstituto, città, data {.muted}\n\n:::logos\n![](asset:logo-1)\n![](asset:logo-2)\n:::\n```\n:::"}, {"md": "## Elenchi su più livelli\n\n:::cols {s=26}\n:::steps\n+ **Primo punto**, compare al clic\n+ **Secondo punto**\n  - un sotto-punto, insieme al secondo\n  - un altro sotto-punto\n    - e un terzo livello\n+ **Terzo punto**\n:::\n|||\n```\n+ **Primo punto**\n+ **Secondo punto**\n  - un sotto-punto\n  - un altro\n    - terzo livello\n+ **Terzo punto**\n```\n:::\n\nRientra la riga di almeno due spazi per aprire un livello. Vale per `-`, `+` e `1.` {.muted s=24}"}, {"md": "## Cambiare tema\n\nIn alto a destra il menu **Tema** cambia l'aspetto di tutta la presentazione. Ce ne sono tre pronti:\n\n+ **Carta**: sfondo chiaro, adatto a proiettori e stampe\n+ **Lavagna**: verde scuro con testo color gesso\n+ **Inchiostro**: blu scuro con accenti chiari\n\nColori, titoli e riquadri seguono il tema da soli. Per una sola slide usa **Sfondo: Contrasto** nel pannello Slide. {.muted}"}, {"md": "## Posizionare testo e figure\n\n:::steps {w=620 s=28}\n+ Aggiungi `{x=… y=… w=…}` a fine riga\n+ I numeri sono pixel su una slide di 1280 × 720\n+ `x` e `y` sono l'angolo in alto a sinistra, `w` è la larghezza\n+ Vale per titoli, paragrafi, riquadri, colonne, formule e immagini\n+ Elenchi e citazioni: riga `{x=… y=…}` subito prima. Codice: dopo i tre apici\n+ Con `{.right}` o `{.centered}` allinei il testo\n+ `:::cols {.middle}` centra le colonne in verticale (testo e figura alla stessa altezza)\n:::\n\n:::box {x=760 y=210 w=420}\nQuesto riquadro è a **x=760, y=210**.\n:::\n\nQuesto testo è a x=760, y=420. {x=760 y=420 w=420 .muted .right}"}, {"md": "## Spostare con il mouse\n\n:::steps {w=1100 s=30}\n+ **Trascina** un blocco per spostarlo: Quadro scrive `x` e `y` per te\n+ Trascinando un riquadro si sposta tutto; con **Alt** premuto si sposta solo il testo dentro\n+ La maniglia nell'angolo di una forma la ridimensiona (con **Maiusc** mantiene le proporzioni)\n+ **Doppio clic** su un punto vuoto aggiunge del testo in quel punto\n+ **Ctrl+Z** annulla, **Ctrl+Y** ripete\n:::"}, {"md": "## Testo: stile, colore, dimensione\n\nClicca su un testo per modificarlo, **seleziona** alcune parole e compare la barra di formattazione.\n\n:::cols {s=26}\n**Dalla barra** {.accent}\n\n+ **B**, *I*, ++U++ (anche Ctrl+B, Ctrl+I, Ctrl+U)\n+ Colori rapidi e selettore libero\n+ Casella della dimensione: scrivi un numero o scegli dall'elenco, come in PowerPoint\n+ **A−** e **A+** cambiano a gradini\n|||\n**A mano** {.accent}\n\n+ `[parole]{c=red s=48}`: colore e dimensione\n+ `{s=40}` a fine riga: tutta la riga\n+ `:::box {s=22}` o `:::cols {s=26}`: tutto il contenuto\n+ Elenchi: riga `{s=20}` subito prima\n:::\n\nLa dimensione è in pixel su una slide di 1280 × 720. Se un blocco ha `s=` e dentro c'è un altro `s=`, vale quello più interno. {.muted s=22}"}, {"md": "## Link e comparsa a passi\n\n:::cols {s=28}\n**Link cliccabili** {.accent}\n\n+ `[testo](https://esempio.it)`\n+ Oppure scrivi l'indirizzo intero: `https://…`\n+ Nel palco **Ctrl+clic** li apre; in presentazione basta un clic\n+ Restano cliccabili anche nel PDF\n|||\n**Comparsa a passi** {.accent}\n\n+ Più semplice: il pulsante **Animazioni** sotto la slide. Scegli l'effetto di ogni elemento e l'ordine con ↑ ↓\n+ Clic su un'immagine o una forma: il menu dell'effetto è nella sua barra\n+ A mano: `.fragment .fade-up` a fine riga\n+ Le righe con `+` compaiono già una alla volta\n:::"}, {"md": "## Frecce tra gli elementi\n\n:::box {#a x=90 y=140 w=340}\n**Elemento A**\n:::\n\n:::box {#b x=850 y=140 w=340}\n**Elemento B**\n:::\n\n@arrow a -> b \"da A a B\" {.accent}\n@arrow a:b <- b:b {.red .curve .dashed}\n\nDai un nome con `{#a}`, poi scrivi `@arrow a -> b \"testo\" {.red .curve}`. {x=90 y=390 w=1100 s=28}\n\nLati: `a:t` `a:b` `a:l` `a:r`. Stili: `.red` `.green` `.blue` `.orange` `.curve` `.dashed` `.thick`. Versi: `->` `<-` `<->` `--`. {.muted x=90 y=455 w=1100 s=24}\n\nPiù comodo: premi **Freccia** sotto la slide e **trascina** da un punto all'altro. Se parti o arrivi su un elemento con `#id` la freccia resta agganciata. Clic su una freccia per modificarla. {x=90 y=560 w=1100 s=26}"}, {"md": "## Frecce su equazioni e figure\n\n$$\nE = \\htmlData{id=massa}{m}\\,\\htmlData{id=luce}{c^2}\n$$ {#eq x=470 y=180 .big}\n\n:::box {#etichetta x=90 y=380 w=380}\nLa **massa** a riposo\n:::\n\n:::box {#etichetta2 x=810 y=380 w=380}\nIl quadrato della **velocità** della luce\n:::\n\n@arrow etichetta -> massa {.red .curve}\n@arrow etichetta2 -> luce {.green .curve}\n\n`\\htmlData{id=massa}{m}` nomina un pezzo dell'equazione, `{#fig}` una figura, `640,300` un punto. {.muted x=90 y=560 w=1100}"}, {"md": "## Forme e colori\n\n+ **Inserisci → Forma…** aggiunge una forma; **clic** su una forma per cambiarne forma e colore\n+ **Doppio clic** per scrivere dentro; **trascina** per spostarla\n+ Nel testo: `:::circle {#f1 x=.. y=.. bg=red}`\n\n:::circle {#f1 x=130 y=395 w=210 h=210 bg=accent}\nIdea\n:::\n\n:::round {#f2 x=430 y=415 w=320 h=170 bg=blue}\nMetodo\n:::\n\n:::diamond {#f3 x=850 y=385 w=290 h=230 bg=orange}\nScelta?\n:::\n\n@arrow f1 -> f2 {.muted}\n@arrow f2 -> f3 {.muted}"}, {"anim": true, "md": "## Forme e colori\n\n+ Stesse forme, stessi `#id`: cambiano forma, colore e posto\n+ Prova **Anima…** nella barra di una forma: duplica la slide con l'animazione già attiva\n\n:::star {#f1 x=130 y=370 w=250 h=240 bg=pink}\nIdea\n:::\n\n:::hexagon {#f2 x=480 y=340 w=300 h=210 bg=green}\nMetodo\n:::\n\n:::triangle {#f3 x=900 y=370 w=280 h=240 bg=purple}\nScelta\n:::\n\n@arrow f1 -> f2 {.muted}\n@arrow f2 -> f3 {.muted}"}, {"md": "# Anima gli elementi {#titolo}\n\nQuesto paragrafo ha il nome **testo**. {#testo}\n\n:::box {#riquadro}\nQuesto riquadro ha il nome **riquadro**.\n:::\n\nClicca la slide successiva nell'elenco a sinistra, oppure premi → {.muted #aiuto}"}, {"anim": true, "md": "# Anima gli elementi {#titolo .small}\n\n:::cols\nQuesto paragrafo ha il nome **testo**. {#testo}\n|||\n:::box {#riquadro}\nLo stesso nome: il riquadro si sposta e si ridimensiona.\n:::\n:::"}, {"anim": true, "va": "center", "md": "# Anima gli elementi {#titolo .small}\n\n:::box {#riquadro .fill}\nCon la classe `fill` cambia anche il colore.\n:::"}, {"md": "## Come funzionano le animazioni\n\n+ Dai a un elemento un nome con `{#nome}` a fine riga\n+ Usa lo stesso nome su due slide consecutive\n+ Sulla seconda attiva **Anima dalla slide precedente** nel pannello\n+ Posizione, dimensione e colore passano da uno stato all'altro\n+ Gli elementi senza un nome in comune compaiono e spariscono in dissolvenza\n+ Un titolo diventa più piccolo con `{#titolo .small}` sulla slide dopo\n+ Anche il testo colorato si muove: `[parola]{#nome .red}`"}, {"md": "## Altri effetti a passi\n\n+ Compare dal basso {.fade-up}\n+ Compare da destra {.fade-left}\n+ Si ingrandisce {.grow}\n+ Si colora di rosso {.highlight-red}\n\nOgni voce con `+` è un passo. Aggiungi una di queste classi in fondo alla riga: `fade-up`, `fade-left`, `grow`, `highlight-red`, `strike`. {.muted}"}, {"md": "## Passi insieme e in ordine\n\n:::cols {s=24}\n**Con `f=`** {.accent}\n\n+ `f=1`, `f=2`, `f=3`… fissano l'ordine dei passi\n+ Due elementi con lo stesso numero compaiono insieme: un punto e la sua equazione\n+ I passi con `f=` vengono **prima** di quelli senza: dai il numero a tutti, oppure a nessuno\n|||\n**Esempio** {.accent}\n\n```\n+ Secondo punto {f=1}\n+ Terzo punto {f=2}\n\n$$ E=mc^2 $$ {.fragment f=2}\n```\nIl terzo punto e l'equazione compaiono al secondo clic.\n:::"}, {"bg": "inverse", "va": "center", "md": "## Immagini e PDF {#h}\n\n:::cols\nNel pannello a destra premi **Carica immagine, GIF, SVG o PDF**.\n\nPoi clicca la miniatura per inserirla. Un PDF diventa una miniatura per pagina. **GIF** e **SVG** con animazione restano animate. Nel PDF si vede un solo fotogramma: `![](asset:nome) {pdf=1.5}` lo sceglie in secondi.\n|||\nDopo l'immagine puoi scrivere delle classi:\n\n```\n![](asset:nome) {#img .half}\n```\n\n`half` e `third` la riducono, `center` la centra.\n:::"}, {"md": "## Esportare\n\n+ Il pulsante **Esporta** in alto apre la finestra di esportazione\n+ **PDF**: una pagina per slide, come appare nel palco\n+ Nel PDF un SVG/GIF animato si ferma al secondo scelto con `{pdf=2}`\n+ **HTML**: un file solo, con animazioni e passi, apribile anche senza rete\n+ Per un PDF con testo selezionabile: HTML con `?print-pdf`, poi stampa\n+ Un HTML esportato si riapre con **Apri…** (o trascinandolo sulla pagina) per continuare a modificarlo\n+ Il browser chiede una conferma prima di salvare il file"}, {"md": "## Salvare e riaprire\n\n:::cols {s=24}\n**Su GitHub** {.accent}\n\n+ Il pulsante **GitHub**: repository, ramo e token (permesso *Contents: Read and write*)\n+ **Salva** crea un commit con `deck.md` e le immagini in `assets/`\n+ **Elenca le presentazioni** le riapre dal repository\n|||\n**Più presentazioni** {.accent}\n\n+ **Presentazioni**: una per scheda, la guida in una e il tuo lavoro in un'altra\n+ Le schede nuove mai usate spariscono da sole dall'elenco\n+ **Ripristina guida originale** la rimette com'era\n+ **Salva e carica** salva anche su file\n:::"}]}</script>
+<script type="application/json" id="demo">{"title": "Guida a Quadro", "theme": "carta", "slides": [{"va": "center", "md": "# Guida a Quadro {#titolo}\n\nCome scrivere, animare e illustrare le slide {.muted #sottotitolo}\n\n**Nome Cognome**, Nome Cognome {#autori}\n\nIstituto o ente, città, data {.muted #ente}"}, {"md": "## Come si scrive una slide\n\n+ Un `#` all'inizio della riga fa un **titolo**\n+ Un `-` o un `+` fa un elenco; il `+` compare un punto alla volta\n+ Le formule si scrivono in LaTeX: $E = mc^2$ nel testo, oppure a blocco\n+ Clicca un testo sulla slide per modificarlo lì (Ctrl+Invio chiude, Esc annulla)\n+ Le slide seguenti mostrano colori, titolo, temi, animazioni e immagini\n\n$$\n\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}\n$$ {#formula}"}, {"md": "## Grassetto, corsivo e colori\n\n:::cols\n**grassetto** e *corsivo*\n\n==testo evidenziato==\n\n[testo rosso]{.red}, [verde]{.green}, [blu]{.blue}, [arancione]{.orange}\n\n[un colore a scelta]{c=#c2255c}\n\n[piccolo]{.small} e [grande]{.big}\n|||\n```\n**grassetto** e *corsivo*\n\n==testo evidenziato==\n\n[testo rosso]{.red}\n[verde]{.green} [blu]{.blue}\n\n[un colore a scelta]{c=#c2255c}\n\n[piccolo]{.small} [grande]{.big}\n```\n:::\n\nAltri colori pronti: `accent`, `orange`, `muted`. Il **grassetto** ha il colore del testo; per colorarlo: `[**testo**]{c=red}`. {.muted s=24}"}, {"md": "## Titolo, autori e loghi\n\n:::cols\n+ Carica i loghi con **Carica PNG o PDF** nel pannello a destra\n+ Gli autori sono paragrafi normali sotto il sottotitolo\n+ Metti i loghi in un blocco `:::logos`: restano in fila, alti uguali\n+ Per un logo nell'angolo in alto a destra usa la classe `logo`\n|||\n```\n# Titolo {#titolo}\n\nSottotitolo {.muted}\n\n**Nome Cognome**, Nome Cognome\n\nIstituto, città, data {.muted}\n\n:::logos\n![](asset:logo-1)\n![](asset:logo-2)\n:::\n```\n:::"}, {"md": "## Elenchi su più livelli\n\n:::cols {s=26}\n:::steps\n+ **Primo punto**, compare al clic\n+ **Secondo punto**\n  - un sotto-punto, insieme al secondo\n  - un altro sotto-punto\n    - e un terzo livello\n+ **Terzo punto**\n:::\n|||\n```\n+ **Primo punto**\n+ **Secondo punto**\n  - un sotto-punto\n  - un altro\n    - terzo livello\n+ **Terzo punto**\n```\n:::\n\nRientra la riga di almeno due spazi per aprire un livello. Vale per `-`, `+` e `1.` {.muted s=24}"}, {"md": "## Cambiare tema\n\nIn alto a destra il menu **Tema** cambia l'aspetto di tutta la presentazione. Ce ne sono tre pronti:\n\n+ **Carta**: sfondo chiaro, adatto a proiettori e stampe\n+ **Lavagna**: verde scuro con testo color gesso\n+ **Inchiostro**: blu scuro con accenti chiari\n\nColori, titoli e riquadri seguono il tema da soli. Per una sola slide usa **Sfondo: Contrasto** nel pannello Slide. {.muted}"}, {"md": "## Posizionare testo e figure\n\n:::steps {w=620 s=28}\n+ Aggiungi `{x=… y=… w=…}` a fine riga\n+ I numeri sono pixel su una slide di 1280 × 720\n+ `x` e `y` sono l'angolo in alto a sinistra, `w` è la larghezza\n+ Vale per titoli, paragrafi, riquadri, colonne, formule e immagini\n+ Elenchi e citazioni: riga `{x=… y=…}` subito prima. Codice: dopo i tre apici\n+ Con `{.right}` o `{.centered}` allinei il testo\n+ `:::cols {.middle}` centra le colonne in verticale (testo e figura alla stessa altezza)\n:::\n\n:::box {x=760 y=210 w=420}\nQuesto riquadro è a **x=760, y=210**.\n:::\n\nQuesto testo è a x=760, y=420. {x=760 y=420 w=420 .muted .right}"}, {"md": "## Spostare con il mouse\n\n:::steps {w=1100 s=30}\n+ **Trascina** un blocco per spostarlo: Quadro scrive `x` e `y` per te\n+ Trascinando un riquadro si sposta tutto; con **Alt** premuto si sposta solo il testo dentro\n+ La maniglia nell'angolo di una forma la ridimensiona (con **Maiusc** mantiene le proporzioni)\n+ **Doppio clic** su un punto vuoto aggiunge del testo in quel punto\n+ **Ctrl+Z** annulla, **Ctrl+Y** ripete\n:::"}, {"md": "## Testo: stile, colore, dimensione\n\nClicca su un testo per modificarlo, **seleziona** alcune parole e compare la barra di formattazione.\n\n:::cols {s=26}\n**Dalla barra** {.accent}\n\n+ **B**, *I*, ++U++ (anche Ctrl+B, Ctrl+I, Ctrl+U)\n+ Colori rapidi e selettore libero\n+ Casella della dimensione: scrivi un numero o scegli dall'elenco, come in PowerPoint\n+ **A−** e **A+** cambiano a gradini\n|||\n**A mano** {.accent}\n\n+ `[parole]{c=red s=48}`: colore e dimensione\n+ `{s=40}` a fine riga: tutta la riga\n+ `:::box {s=22}` o `:::cols {s=26}`: tutto il contenuto\n+ Elenchi: riga `{s=20}` subito prima\n:::\n\nLa dimensione è in pixel su una slide di 1280 × 720. Se un blocco ha `s=` e dentro c'è un altro `s=`, vale quello più interno. {.muted s=22}"}, {"md": "## Link e comparsa a passi\n\n:::cols {s=28}\n**Link cliccabili** {.accent}\n\n+ `[testo](https://esempio.it)`\n+ Oppure scrivi l'indirizzo intero: `https://…`\n+ Nel palco **Ctrl+clic** li apre; in presentazione basta un clic\n+ Restano cliccabili anche nel PDF\n|||\n**Comparsa a passi** {.accent}\n\n+ Più semplice: il pulsante **Animazioni** sotto la slide. Scegli l'effetto di ogni elemento e l'ordine con ↑ ↓\n+ Clic su un'immagine o una forma: il menu dell'effetto è nella sua barra\n+ A mano: `.fragment .fade-up` a fine riga\n+ Le righe con `+` compaiono già una alla volta\n:::"}, {"md": "## Frecce tra gli elementi\n\n:::box {#a x=90 y=140 w=340}\n**Elemento A**\n:::\n\n:::box {#b x=850 y=140 w=340}\n**Elemento B**\n:::\n\n@arrow a -> b \"da A a B\" {.accent}\n@arrow a:b <- b:b {.red .curve .dashed}\n\nDai un nome con `{#a}`, poi scrivi `@arrow a -> b \"testo\" {.red .curve}`. {x=90 y=390 w=1100 s=28}\n\nLati: `a:t` `a:b` `a:l` `a:r`. Stili: `.red` `.green` `.blue` `.orange` `.curve` `.dashed` `.thick`. Versi: `->` `<-` `<->` `--`. {.muted x=90 y=455 w=1100 s=24}\n\nPiù comodo: premi **Freccia** sotto la slide e **trascina** da un punto all'altro. Se parti o arrivi su un elemento con `#id` la freccia resta agganciata. Clic su una freccia per modificarla. {x=90 y=560 w=1100 s=26}"}, {"md": "## Frecce su equazioni e figure\n\n$$\nE = \\htmlData{id=massa}{m}\\,\\htmlData{id=luce}{c^2}\n$$ {#eq x=470 y=180 .big}\n\n:::box {#etichetta x=90 y=380 w=380}\nLa **massa** a riposo\n:::\n\n:::box {#etichetta2 x=810 y=380 w=380}\nIl quadrato della **velocità** della luce\n:::\n\n@arrow etichetta -> massa {.red .curve}\n@arrow etichetta2 -> luce {.green .curve}\n\n`\\htmlData{id=massa}{m}` nomina un pezzo dell'equazione, `{#fig}` una figura, `640,300` un punto. {.muted x=90 y=560 w=1100}"}, {"md": "## Forme e colori\n\n+ **Inserisci → Forma…** aggiunge una forma; **clic** su una forma per cambiarne forma e colore\n+ **Doppio clic** per scrivere dentro; **trascina** per spostarla\n+ Nel testo: `:::circle {#f1 x=.. y=.. bg=red}`\n\n:::circle {#f1 x=130 y=395 w=210 h=210 bg=accent}\nIdea\n:::\n\n:::round {#f2 x=430 y=415 w=320 h=170 bg=blue}\nMetodo\n:::\n\n:::diamond {#f3 x=850 y=385 w=290 h=230 bg=orange}\nScelta?\n:::\n\n@arrow f1 -> f2 {.muted}\n@arrow f2 -> f3 {.muted}"}, {"anim": true, "md": "## Forme e colori\n\n+ Stesse forme, stessi `#id`: cambiano forma, colore e posto\n+ Prova **Anima…** nella barra di una forma: duplica la slide con l'animazione già attiva\n\n:::star {#f1 x=130 y=370 w=250 h=240 bg=pink}\nIdea\n:::\n\n:::hexagon {#f2 x=480 y=340 w=300 h=210 bg=green}\nMetodo\n:::\n\n:::triangle {#f3 x=900 y=370 w=280 h=240 bg=purple}\nScelta\n:::\n\n@arrow f1 -> f2 {.muted}\n@arrow f2 -> f3 {.muted}"}, {"md": "# Anima gli elementi {#titolo}\n\nQuesto paragrafo ha il nome **testo**. {#testo}\n\n:::box {#riquadro}\nQuesto riquadro ha il nome **riquadro**.\n:::\n\nClicca la slide successiva nell'elenco a sinistra, oppure premi → {.muted #aiuto}"}, {"anim": true, "md": "# Anima gli elementi {#titolo .small}\n\n:::cols\nQuesto paragrafo ha il nome **testo**. {#testo}\n|||\n:::box {#riquadro}\nLo stesso nome: il riquadro si sposta e si ridimensiona.\n:::\n:::"}, {"anim": true, "va": "center", "md": "# Anima gli elementi {#titolo .small}\n\n:::box {#riquadro .fill}\nCon la classe `fill` cambia anche il colore.\n:::"}, {"md": "## Come funzionano le animazioni\n\n+ Dai a un elemento un nome con `{#nome}` a fine riga\n+ Usa lo stesso nome su due slide consecutive\n+ Sulla seconda attiva **Anima dalla slide precedente** nel pannello\n+ Posizione, dimensione e colore passano da uno stato all'altro\n+ Gli elementi senza un nome in comune compaiono e spariscono in dissolvenza\n+ Un titolo diventa più piccolo con `{#titolo .small}` sulla slide dopo\n+ Anche il testo colorato si muove: `[parola]{#nome .red}`"}, {"md": "## Altri effetti a passi\n\n+ Compare dal basso {.fade-up}\n+ Compare da destra {.fade-left}\n+ Si ingrandisce {.grow}\n+ Si colora di rosso {.highlight-red}\n\nOgni voce con `+` è un passo. Aggiungi una di queste classi in fondo alla riga: `fade-up`, `fade-left`, `grow`, `highlight-red`, `strike`. {.muted}"}, {"md": "## Passi insieme e in ordine\n\n:::cols {s=24}\n**Con `f=`** {.accent}\n\n+ `f=1`, `f=2`, `f=3`… fissano l'ordine dei passi\n+ Due elementi con lo stesso numero compaiono insieme: un punto e la sua equazione\n+ I passi con `f=` vengono **prima** di quelli senza: dai il numero a tutti, oppure a nessuno\n|||\n**Esempio** {.accent}\n\n```\n+ Secondo punto {f=1}\n+ Terzo punto {f=2}\n\n$$ E=mc^2 $$ {.fragment f=2}\n```\nIl terzo punto e l'equazione compaiono al secondo clic.\n:::"}, {"bg": "inverse", "va": "center", "md": "## Immagini e PDF {#h}\n\n:::cols\nNel pannello a destra premi **Carica immagine, GIF, SVG o PDF**.\n\nPoi clicca la miniatura per inserirla. Un PDF diventa una miniatura per pagina. **GIF** e **SVG** con animazione restano animate. Nel PDF si vede un solo fotogramma: `![](asset:nome) {pdf=1.5}` lo sceglie in secondi.\n|||\nDopo l'immagine puoi scrivere delle classi:\n\n```\n![](asset:nome) {#img .half}\n```\n\n`half` e `third` la riducono, `center` la centra.\n:::"}, {"md": "## Esportare\n\n+ **File → Esporta…** apre la finestra di esportazione\n+ **PDF**: una pagina per slide, come appare nel palco\n+ Nel PDF un SVG/GIF animato si ferma al secondo scelto con `{pdf=2}`\n+ **HTML**: un file solo, con animazioni e passi, apribile anche senza rete\n+ Per un PDF con testo selezionabile: HTML con `?print-pdf`, poi stampa\n+ Un HTML esportato si riapre con **File → Apri…** (o trascinandolo sulla pagina) per continuare a modificarlo\n+ Il browser chiede una conferma prima di salvare il file"}, {"md": "## Salvare e riaprire\n\n:::cols {s=24}\n**Su GitHub** {.accent}\n\n+ **File → Salva… → Su GitHub**: repository, ramo e token (permesso *Contents: Read and write*)\n+ **Salva** crea un commit con `deck.md` e le immagini in `assets/`\n+ **Elenca le presentazioni** le riapre dal repository\n|||\n**Più presentazioni** {.accent}\n\n+ **File → Le mie presentazioni…**: una per scheda, la guida in una e il tuo lavoro in un'altra\n+ Le schede nuove mai usate spariscono da sole dall'elenco\n+ **Ripristina guida originale** la rimette com'era\n+ **Ctrl+S** salva su file, **Ctrl+O** apre\n:::"}]}</script>
 <script>window.QUADRO_CFG = { pdfjs: "vendor/pdf.min.js", pdfWorker: "vendor/pdf.worker.min.js", html2canvas: "vendor/html2canvas.min.js", standalone: true };</script>
 <script src="vendor/reveal.js"></script>
 <script src="vendor/katex.min.js"></script>
@@ -1944,11 +1981,13 @@ function quadroDrawArrows(sec) {
     setTimeout(() => { if (el.parentNode) el.remove(); }, undo ? 9000 : 5000);
   }
   const dlg = $('#dlg'), dlgText = $('#dlgText'), dlgMsg = $('#dlgMsg');
-  function say(t, bad) { dlgMsg.textContent = t; dlgMsg.classList.toggle('bad', !!bad); }
+  function say(t, bad) { dlgMsg.textContent = t; dlgMsg.classList.toggle('bad', !!bad); const sm = $('#savMsg'); if (sm) { sm.textContent = t; sm.classList.toggle('bad', !!bad); } }
   const kb = n => (n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB');
   function dlgInfo() {
     const ids = Object.keys(state.assets), imgBytes = ids.reduce((s, k) => s + state.assets[k].length, 0);
-    $('#dlgInfo').textContent = 'Testo: ' + kb(dlgText.value.length) + (ids.length ? ' · di cui immagini: ' + ids.length + ', ' + kb(imgBytes) + ' (incorporate come testo)' : ' · nessuna immagine');
+    const info = 'Testo: ' + kb(dlgText.value.length) + (ids.length ? ' · di cui immagini: ' + ids.length + ', ' + kb(imgBytes) + ' (incorporate come testo)' : ' · nessuna immagine');
+    $('#dlgInfo').textContent = info;
+    $('#savInfo').textContent = info;
     $('#dlgOpt').hidden = !ids.length;
   }
   function openDlg() {
@@ -1958,7 +1997,7 @@ function quadroDrawArrows(sec) {
     dlg.hidden = false;
     $('#dlgCopy').focus();
   }
-  function closeDlg() { dlg.hidden = true; $('#btnData').focus(); }
+  function closeDlg() { dlg.hidden = true; $('#btnFile').focus(); }
   function replaceDeck(o, fresh) {
     const keep = fresh ? {} : state.assets;
     state = normalize(o);
@@ -2012,7 +2051,7 @@ function quadroDrawArrows(sec) {
   let warnedStore = false;
   function persistAssets() {
     idbSet(akey(SLOT), state.assets).catch(() => {
-      if (!warnedStore) { warnedStore = true; toast('Le immagini non si salvano in questo browser: usa "Salva e carica".'); }
+      if (!warnedStore) { warnedStore = true; toast('Le immagini non si salvano in questo browser: usa File → Salva….'); }
     });
   }
   function imgMsg(t, bad) { const m = $('#imgMsg'); m.textContent = t; m.classList.toggle('bad', !!bad); }
@@ -2204,9 +2243,34 @@ function quadroDrawArrows(sec) {
       toast('Non riesco ad aprire il file: ' + (e && e.message ? e.message : 'file non valido') + '.');
     }
   }
-  $('#btnOpen').onclick = () => $('#fileDeck').click();
-  $('#dlgFromFile').onclick = () => $('#fileDeck').click();
-  $('#fileDeck').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f && !dlg.hidden) dlg.hidden = true; openDeckFile(f); });
+  /* ---------- menu File e finestre Apri / Salva ---------- */
+  const fileMenu = $('#fileMenu'), btnFile = $('#btnFile'), opnDlg = $('#opnDlg'), savDlg = $('#savDlg');
+  function menuOpen(v) { fileMenu.hidden = !v; btnFile.setAttribute('aria-expanded', v ? 'true' : 'false'); if (v) { const f = fileMenu.querySelector('.mi'); if (f) f.focus(); } }
+  btnFile.onclick = e => { e.stopPropagation(); menuOpen(fileMenu.hidden); };
+  fileMenu.addEventListener('click', e => { if (e.target.closest('.mi')) menuOpen(false); });
+  fileMenu.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const it = Array.prototype.slice.call(fileMenu.querySelectorAll('.mi')), i = it.indexOf(document.activeElement);
+    it[(i + (e.key === 'ArrowDown' ? 1 : -1) + it.length) % it.length].focus();
+  });
+  document.addEventListener('click', e => { if (!fileMenu.hidden && !e.target.closest('.menu-wrap')) menuOpen(false); });
+  [opnDlg, savDlg].forEach(d => d.addEventListener('click', e => { if (e.target === d) { d.hidden = true; btnFile.focus(); } }));
+  $('#opnClose').onclick = () => { opnDlg.hidden = true; btnFile.focus(); };
+  $('#savClose').onclick = () => { savDlg.hidden = true; btnFile.focus(); };
+  $('#btnOpen').onclick = () => { closeInline(false); opnDlg.hidden = false; $('#dlgFromFile').focus(); };
+  $('#btnSave').onclick = () => {
+    closeInline(false);
+    if (saveDirty) persist();
+    dlgText.value = JSON.stringify(state);
+    say('');
+    dlgInfo();
+    savDlg.hidden = false;
+    $('#dlgFile').focus();
+  };
+  $('#savText').onclick = () => { savDlg.hidden = true; openDlg(); };
+  $('#dlgFromFile').onclick = () => { opnDlg.hidden = true; $('#fileDeck').click(); };
+  $('#fileDeck').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) { dlg.hidden = true; opnDlg.hidden = true; } openDeckFile(f); });
   const hasFiles = e => e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0;
   addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); document.body.classList.add('drop-on'); } });
   addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop-on'); });
@@ -2223,7 +2287,7 @@ function quadroDrawArrows(sec) {
   const newDlg = $('#newDlg');
   const BLANK = { title: 'Senza titolo', theme: 'carta', slides: [{ md: '# Titolo {#titolo}\n\nSottotitolo {.muted #sottotitolo}\n' }] };
   $('#btnNew').onclick = () => { closeInline(false); newDlg.hidden = false; $('#newOk').focus(); };
-  $('#newCancel').onclick = () => { newDlg.hidden = true; $('#btnNew').focus(); };
+  $('#newCancel').onclick = () => { newDlg.hidden = true; btnFile.focus(); };
   newDlg.addEventListener('click', e => { if (e.target === newDlg) newDlg.hidden = true; });
   $('#newOk').onclick = () => {
     const prev = JSON.parse(JSON.stringify(state));
@@ -2315,7 +2379,13 @@ function quadroDrawArrows(sec) {
     renderLib();
     toast('Guida ripristinata.');
   };
-  $('#libNew').onclick = newInTab;
+  $('#libNew').onclick = () => { newDlg.hidden = true; newInTab(); };
+  $('#libDemo').onclick = () => {
+    const prev = JSON.parse(JSON.stringify(state));
+    replaceDeck(DEMO);
+    libDlg.hidden = true;
+    toast('Esempio ripristinato', () => replaceDeck(prev, true));
+  };
   libList.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -2497,7 +2567,8 @@ function quadroDrawArrows(sec) {
     ghDlg.hidden = false;
     $(c.repo ? '#ghSave' : '#ghRepo').focus();
   }
-  $('#btnGh').onclick = ghOpenDlg;
+  $('#btnGh').onclick = () => { savDlg.hidden = true; ghOpenDlg(); };
+  $('#openGh').onclick = () => { opnDlg.hidden = true; ghOpenDlg(); };
   $('#ghClose').onclick = () => { ghDlg.hidden = true; };
   ghDlg.addEventListener('click', e => { if (e.target === ghDlg) ghDlg.hidden = true; });
   $('#ghTest').onclick = () => ghRun(async () => {
@@ -2579,7 +2650,7 @@ function quadroDrawArrows(sec) {
   $('#btnNext').onclick = () => select(cur + 1);
   $('#btnUndo').onclick = undo;
   $('#btnRedo').onclick = redo;
-  $('#btnData').onclick = openDlg;
+  $('#btnData').onclick = () => { opnDlg.hidden = true; openDlg(); };
   $('#dlgClose').onclick = closeDlg;
   dlg.addEventListener('click', e => { if (e.target === dlg) closeDlg(); });
   $('#dlgCopy').onclick = () => {
@@ -2613,9 +2684,9 @@ function quadroDrawArrows(sec) {
     el.href = url; el.download = (state.title || 'presentazione').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') + '.json';
     document.body.append(el); el.click(); el.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    say('File salvato. Si riapre con "Carica da file" o con "Apri…".');
+    say('File salvato. Si riapre con File → Apri….');
+    if (savDlg.hidden) toast('File salvato. Si riapre con File → Apri….');
   };
-  $('#dlgDemo').onclick = () => { replaceDeck(DEMO); dlgText.value = JSON.stringify(state, null, 1); say('Esempio ripristinato.'); };
 
   // miniature: clic, tastiera, trascinamento
   thumbList.addEventListener('click', e => {
@@ -2656,6 +2727,14 @@ function quadroDrawArrows(sec) {
   thumbList.addEventListener('dragend', () => { dragFrom = -1; thumbList.querySelectorAll('.over').forEach(x => x.classList.remove('over')); });
 
   addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[so]$/i.test(e.key) && !present) {
+      e.preventDefault();
+      if (e.key.toLowerCase() === 's') $('#dlgFile').click(); else $('#fileDeck').click();
+      return;
+    }
+    if (!fileMenu.hidden && e.key === 'Escape') { menuOpen(false); btnFile.focus(); return; }
+    if (!opnDlg.hidden) { if (e.key === 'Escape') { opnDlg.hidden = true; btnFile.focus(); } return; }
+    if (!savDlg.hidden) { if (e.key === 'Escape') { savDlg.hidden = true; btnFile.focus(); } return; }
     if (!newDlg.hidden) { if (e.key === 'Escape') newDlg.hidden = true; return; }
     if (!expDlg.hidden) { if (e.key === 'Escape') expDlg.hidden = true; return; }
     if (!dlg.hidden) { if (e.key === 'Escape') closeDlg(); return; }
@@ -3031,7 +3110,7 @@ function quadroDrawArrows(sec) {
     bs.forEach(b => { b.disabled = false; });
   }
   $('#btnExport').onclick = () => { expSay(''); expDlg.hidden = false; $('#expPdf').focus(); };
-  $('#expClose').onclick = () => { expDlg.hidden = true; $('#btnExport').focus(); };
+  $('#expClose').onclick = () => { expDlg.hidden = true; btnFile.focus(); };
   expDlg.addEventListener('click', e => { if (e.target === expDlg) expDlg.hidden = true; });
   $('#expPdf').onclick = () => runExport('pdf');
   $('#expHtml').onclick = () => runExport('html');
