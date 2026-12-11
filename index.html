@@ -126,7 +126,14 @@ select { padding-right: 6px; }
 .btn.sm { padding: 4px 9px; }
 .btn[disabled] { opacity: .45; cursor: default; }
 
-.work { display: grid; grid-template-columns: 184px minmax(0, 1fr) 460px; min-height: 0; }
+.work { display: grid; grid-template-columns: 184px minmax(0, 1fr) var(--panel-w, 460px); min-height: 0; position: relative; }
+.resizer { position: absolute; top: 0; bottom: 0; right: calc(var(--panel-w, 460px) - 6px); width: 12px; cursor: col-resize; z-index: 20; display: flex; align-items: center; justify-content: center; touch-action: none; }
+.resizer::before { content: ""; position: absolute; top: 0; bottom: 0; left: 5px; width: 2px; background: transparent; transition: background .15s; }
+.resizer:hover::before, .resizer:focus-visible::before, body.resizing .resizer::before { background: var(--ui-accent); }
+.resizer .rg { position: relative; width: 18px; height: 40px; border-radius: 9px; background: var(--ui-panel); border: 1px solid var(--ui-line); color: var(--ui-muted); font-size: 12px; display: flex; align-items: center; justify-content: center; line-height: 1; }
+.resizer:hover .rg, body.resizing .rg { border-color: var(--ui-accent); color: var(--ui-accent); }
+body.resizing { cursor: col-resize; user-select: none; }
+body.resizing iframe { pointer-events: none; }
 
 .thumb-add { position: sticky; top: 0; z-index: 5; margin: 0 -12px; padding: 12px 12px 8px; background: var(--ui-panel); display: flex; flex-direction: column; }
 .thumb-add .btn { width: 100%; }
@@ -198,6 +205,8 @@ body.drop-on::after { content: 'Rilascia il file per aprirlo'; position: fixed; 
 .gb { display: block; width: 64px; height: 44px; padding: 0; border: 1px solid var(--ui-line); border-radius: 6px; overflow: hidden; background: #fff; cursor: pointer; }
 .gb:hover { border-color: var(--ui-accent); }
 .gb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gd { position: absolute; top: -6px; left: -6px; width: 18px; height: 18px; border-radius: 9px; border: 1px solid var(--ui-line); background: var(--ui-panel); line-height: 14px; padding: 0; cursor: pointer; font-size: 12px; }
+.gd:hover, .gx:hover { border-color: var(--ui-accent); }
 .gx { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 9px; border: 1px solid var(--ui-line); background: var(--ui-panel); line-height: 14px; padding: 0; cursor: pointer; font-size: 12px; }
 .gi span { display: block; font-size: 10px; color: var(--ui-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; }
@@ -264,6 +273,7 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
   .thumbs { padding: 12px; }
   .thumb-add { top: auto; left: -12px; margin: 0 0 0 -12px; padding: 0 8px 0 12px; }
   .thumb-add .btn { height: 100%; width: auto; }
+  .resizer { display: none; }
   .panel { order: 3; border-left: 0; border-top: 1px solid var(--ui-line); }
   #src { min-height: 200px; }
 }
@@ -502,6 +512,7 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
         <p>Due slide consecutive con “Anima dalla slide precedente” spostano e ridimensionano gli elementi che hanno lo stesso <b>{#nome}</b>. Tasti nella presentazione: frecce, spazio, Esc.</p>
       </details>
     </aside>
+    <div class="resizer" id="panelResizer" role="separator" aria-orientation="vertical" aria-label="Larghezza del pannello: trascina o usa le frecce" aria-valuemin="320" tabindex="0" title="Trascina per allargare o restringere il pannello (doppio clic: larghezza originale)"><span class="rg">↔</span></div>
   </main>
 </div>
 
@@ -2065,7 +2076,7 @@ function quadroDrawArrows(sec) {
     const ids = Object.keys(state.assets);
     $('#gal').innerHTML = ids.map(id =>
       `<div class="gi"><button type="button" class="gb" data-id="${id}" title="Inserisci ${id}" aria-label="Inserisci ${id}"><img src="${state.assets[id]}" alt=""></button>` +
-      `<button type="button" class="gx" data-del="${id}" aria-label="Rimuovi ${id}">×</button><span>${id}</span></div>`).join('');
+      `<button type="button" class="gx" data-del="${id}" aria-label="Rimuovi ${id}">×</button><button type="button" class="gd" data-dl="${id}" title="Scarica ${id}" aria-label="Scarica ${id}">↓</button><span>${id}</span></div>`).join('');
   }
   function assetsChanged() {
     cache.clear();
@@ -2202,7 +2213,22 @@ function quadroDrawArrows(sec) {
   }
   $('#btnImg').onclick = () => $('#fileImg').click();
   $('#fileImg').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; handleFile(f); });
+  function downloadAsset(id) {
+    const u = state.assets[id], m = /^data:([^;,]+)((?:;[^,]*)?),(.*)$/s.exec(u || '');
+    if (!m) { toast('Non riesco a scaricare ' + id + '.'); return; }
+    const mime = m[1], bin = /;base64/.test(m[2]);
+    let blob;
+    if (bin) blob = new Blob([b64ToBytes(m[3])], { type: mime });
+    else blob = new Blob([decodeURIComponent(m[3])], { type: mime });
+    const ext = { 'image/jpeg': 'jpg', 'image/svg+xml': 'svg' }[mime] || mime.split('/')[1] || 'bin';
+    const url = URL.createObjectURL(blob), el = document.createElement('a');
+    el.href = url; el.download = id + '.' + ext;
+    document.body.append(el); el.click(); el.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
   $('#gal').addEventListener('click', e => {
+    const dl = e.target.closest('[data-dl]');
+    if (dl) { downloadAsset(dl.dataset.dl); return; }
     const d = e.target.closest('[data-del]');
     if (d) {
       const id = d.dataset.del, v = state.assets[id];
@@ -2968,6 +2994,16 @@ function quadroDrawArrows(sec) {
     katexFaces = { rules, faces };
     return katexFaces;
   }
+  // riquadro che contiene davvero tutta la formula: l'unione di .katex-html e di tutti i suoi discendenti (frazioni, delimitatori alti)
+  function mathBox(root) {
+    let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+    [root].concat(Array.prototype.slice.call(root.querySelectorAll('*'))).forEach(n => {
+      const q = n.getBoundingClientRect();
+      if (q.width < 0.5 && q.height < 0.5) return;
+      l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
+    });
+    return { left: l, top: t, width: r - l, height: b - t };
+  }
   async function rasterMath(frame) {
     const { rules, faces } = katexCssParts();
     if (!rules && !faces.length) return;
@@ -2977,7 +3013,7 @@ function quadroDrawArrows(sec) {
       try {
         const html = el.querySelector('.katex-html');
         if (!html) continue;
-        const cs = getComputedStyle(el), R = html.getBoundingClientRect();
+        const cs = getComputedStyle(el), R = mathBox(html);
         if (R.width < 1 || R.height < 1) continue;
         const used = new Set();
         [el].concat(Array.prototype.slice.call(el.querySelectorAll('*'))).forEach(n => used.add(getComputedStyle(n).fontFamily.split(',')[0].replace(/["']/g, '').trim()));
@@ -2989,10 +3025,10 @@ function quadroDrawArrows(sec) {
         probe.style.cssText = 'position:fixed;left:-30000px;top:0;white-space:nowrap;';
         probe.append(clone);
         document.body.append(probe);
-        const P = probe.getBoundingClientRect(), H = clone.querySelector('.katex-html').getBoundingClientRect();
+        const P = probe.getBoundingClientRect(), H = mathBox(clone.querySelector('.katex-html'));
         const ox = H.left - P.left, oy = H.top - P.top;
         probe.remove();
-        const pad = 6, w = Math.ceil(R.width) + 2 * pad, h = Math.ceil(R.height) + 2 * pad, S = 3;
+        const pad = 12, w = Math.ceil(R.width) + 2 * pad, h = Math.ceil(R.height) + 2 * pad, S = 3;
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w * S + '" height="' + h * S + '" viewBox="0 0 ' + w + ' ' + h + '"><foreignObject x="0" y="0" width="' + w + '" height="' + h + '"><div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;width:' + w + 'px;height:' + h + 'px;overflow:visible;"><style>' + css + '</style><div style="position:absolute;white-space:nowrap;left:' + (pad - ox) + 'px;top:' + (pad - oy) + 'px;">' + new XMLSerializer().serializeToString(clone) + '</div></div></foreignObject></svg>';
         const im = new Image();
         const url = 'data:image/svg+xml;base64,' + bytesToB64(new TextEncoder().encode(svg));
@@ -3185,6 +3221,43 @@ function quadroDrawArrows(sec) {
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { drawArrows(slidesEl); drawArrows(thumbList); });
   });
   new ResizeObserver(() => { if (ready) { deck.layout(); refreshShapeBar(); } }).observe(stageEl);
+
+  /* ---------- pannello di destra ridimensionabile ---------- */
+  (function () {
+    const rz = $('#panelResizer'), root = document.documentElement, KEY = 'quadro.panelw', DEF = 460;
+    const maxW = () => Math.max(320, Math.min(980, innerWidth - 184 - 280));
+    const setW = (w, save) => {
+      w = Math.round(Math.max(320, Math.min(maxW(), w)));
+      root.style.setProperty('--panel-w', w + 'px');
+      rz.setAttribute('aria-valuenow', String(w));
+      if (save) { try { localStorage.setItem(KEY, String(w)); } catch (e) { /* ok */ } }
+      return w;
+    };
+    let w0 = DEF;
+    try { w0 = parseInt(localStorage.getItem(KEY), 10) || DEF; } catch (e) { /* ok */ }
+    setW(w0);
+    addEventListener('resize', () => setW(parseInt(getComputedStyle(root).getPropertyValue('--panel-w'), 10) || DEF));
+    rz.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const x0 = e.clientX, startW = parseInt(getComputedStyle(root).getPropertyValue('--panel-w'), 10) || DEF;
+      rz.setPointerCapture(e.pointerId);
+      document.body.classList.add('resizing');
+      const mv = ev => setW(startW + (x0 - ev.clientX));
+      const up = ev => {
+        rz.removeEventListener('pointermove', mv); rz.removeEventListener('pointerup', up); rz.removeEventListener('pointercancel', up);
+        document.body.classList.remove('resizing');
+        setW(startW + (x0 - ev.clientX), true);
+      };
+      rz.addEventListener('pointermove', mv); rz.addEventListener('pointerup', up); rz.addEventListener('pointercancel', up);
+    });
+    rz.addEventListener('dblclick', () => setW(DEF, true));
+    rz.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home') return;
+      e.preventDefault();
+      const cur = parseInt(getComputedStyle(root).getPropertyValue('--panel-w'), 10) || DEF;
+      setW(e.key === 'Home' ? DEF : cur + (e.key === 'ArrowLeft' ? 40 : -40), true);
+    });
+  })();
 })();
 </script>
 </body>
