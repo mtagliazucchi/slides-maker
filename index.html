@@ -2768,8 +2768,21 @@ function quadroDrawArrows(sec) {
     const ids = chains();
     return state.slides.map((s, i) => `<section${sectionAttrs(s, forThumb ? null : ids[i], forThumb)}>${html(s.md)}</section>`).join('\n');
   }
+  // riavvia da capo le immagini animate (SVG/GIF): il browser altrimenti ne tiene la timeline
+  function quadroReplay(els) {
+    els.forEach(function (el) {
+      if (!el) return;
+      var imgs = el.tagName === 'IMG' ? [el] : el.querySelectorAll('img');
+      Array.prototype.forEach.call(imgs, function (im) {
+        var src = im.getAttribute('src') || '';
+        if (!/^data:image\/(svg\+xml|gif)/.test(src)) return;
+        window.quadroReplaySeq = (window.quadroReplaySeq || 0) + 1;
+        im.setAttribute('src', src.split('#')[0] + '#r' + window.quadroReplaySeq);
+      });
+    });
+  }
   const EXPORT_INIT = "var deck=new Reveal({width:1280,height:720,margin:0,minScale:0.05,maxScale:8,display:'flex',center:false,controls:true,progress:true,slideNumber:false,hash:true,history:false,transition:'slide',backgroundTransition:'fade',autoAnimate:true,autoAnimateEasing:'ease',autoAnimateDuration:0.9,autoAnimateStyles:" + JSON.stringify(AA_STYLES) + ",fragments:true,viewDistance:50,mobileViewDistance:50,pdfMaxPagesPerSlide:1});" +
-    "deck.initialize().then(function(){var d=function(){document.querySelectorAll('.reveal .slides section').forEach(function(s){try{quadroDrawArrows(s)}catch(e){}})};d();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(d);});";
+    "deck.initialize().then(function(){var d=function(){document.querySelectorAll('.reveal .slides section').forEach(function(s){try{quadroDrawArrows(s)}catch(e){}})};d();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(d);quadroReplay([deck.getCurrentSlide()]);deck.on('slidechanged',function(e){quadroReplay([e.currentSlide])});deck.on('fragmentshown',function(e){quadroReplay(e.fragments||[e.fragment])});});";
   async function buildHTML() {
     const r = await fetch('vendor/reveal.js');
     if (!r.ok) throw new Error('non trovo reveal.js');
@@ -2782,7 +2795,7 @@ function quadroDrawArrows(sec) {
       '<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}</style></head><body>' +
       '<div class="reveal deck" data-deck-theme="' + state.theme + '"><div class="slides">\n' + sectionsHTML(false) + '\n</div></div>' +
       '<script type="application/json" id="quadro-deck">' + JSON.stringify(state).replace(/</g, '\\u003c') + '<\/script>' +
-      '<script>' + js + '<\/script><script>var quadroArrowSeq=0;' + quadroDrawArrows.toString() + ';' + EXPORT_INIT + '<\/script></body></html>\n';
+      '<script>' + js + '<\/script><script>var quadroArrowSeq=0;' + quadroDrawArrows.toString() + ';' + quadroReplay.toString() + ';' + EXPORT_INIT + '<\/script></body></html>\n';
   }
   function makePdf(pages) {
     const enc = new TextEncoder(), parts = [], offs = [];
@@ -3158,6 +3171,8 @@ function quadroDrawArrows(sec) {
   deck.initialize().then(() => {
     ready = true;
     deck.on('slidechanged', e => { if (e.indexh !== cur) select(e.indexh, true); });
+    deck.on('slidechanged', e => quadroReplay([e.currentSlide]));
+    deck.on('fragmentshown', e => quadroReplay(e.fragments || [e.fragment]));
     deck.layout();
     deck.slide(cur, 0);
     drawArrows(slidesEl);
