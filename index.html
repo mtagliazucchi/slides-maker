@@ -1994,6 +1994,16 @@ function quadroDrawArrows(sec) {
     $('#dlgCopy').focus();
   }
   function closeDlg() { dlg.hidden = true; $('#btnFile').focus(); }
+  // se la scheda lavora sulla guida, aprire o creare un'altra presentazione non deve sovrascriverla: si passa a una presentazione nuova
+  function leaveGuide() {
+    if (SLOT !== 'guida') return;
+    persist();
+    try { if ((rd(LIVE + 'guida') || '').split('|')[0] === TAB) localStorage.removeItem(LIVE + 'guida'); } catch (e) { /* ok */ }
+    SLOT = newId();
+    try { sessionStorage.setItem('quadro.slot', SLOT); } catch (e) { /* ok */ }
+    try { history.replaceState(null, '', location.pathname + location.search + '#p=' + SLOT); } catch (e) { /* ok */ }
+    wr(LIVE + SLOT, TAB + '|' + Date.now());
+  }
   function replaceDeck(o, fresh) {
     const keep = fresh ? {} : state.assets;
     state = normalize(o);
@@ -2233,6 +2243,7 @@ function quadroDrawArrows(sec) {
       }
       if (!o || !Array.isArray(o.slides) || !o.slides.length) throw new Error('mancano le slide');
       const prev = JSON.parse(JSON.stringify(state));
+      leaveGuide();
       replaceDeck(o);
       toast('Aperta: ' + state.title, () => replaceDeck(prev));
     } catch (e) {
@@ -2288,6 +2299,7 @@ function quadroDrawArrows(sec) {
   $('#newOk').onclick = () => {
     const prev = JSON.parse(JSON.stringify(state));
     newDlg.hidden = true;
+    leaveGuide();
     replaceDeck(BLANK, true);
     $('#deckTitle').focus();
     $('#deckTitle').select();
@@ -2615,6 +2627,7 @@ function quadroDrawArrows(sec) {
         o.assets[m[1]] = 'data:' + EXT_MIME[m[2].toLowerCase()] + ';base64,' + bytesToB64(new Uint8Array(await rr.arrayBuffer()));
       }
       const prev = JSON.parse(JSON.stringify(state));
+      leaveGuide();
       replaceDeck(o);
       wr(ghFolderKey(), b.dataset.gh);
       ghDlg.hidden = true;
@@ -2656,6 +2669,7 @@ function quadroDrawArrows(sec) {
     try {
       const o = JSON.parse(dlgText.value);
       if (!o || !Array.isArray(o.slides) || !o.slides.length) throw new Error('mancano le slide');
+      leaveGuide();
       replaceDeck(o);
       say('Presentazione caricata.');
     } catch (e) { say('Testo non valido: ' + e.message + '.', true); }
