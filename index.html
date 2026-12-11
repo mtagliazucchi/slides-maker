@@ -296,6 +296,7 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
   --inv-bg: #e8eefc; --inv-fg: #0f1b33; --inv-accent: #0b7a75; --hl: rgba(127,209,199,.3);
 }
 :is(.reveal.deck, .thumb-deck, .export-deck) section { box-sizing: border-box; width: 100%; height: 100%; top: 0; left: 0; padding: 64px 88px; flex-direction: column; justify-content: flex-start; align-items: stretch; text-align: left; font-family: 'Instrument Sans', system-ui, sans-serif; font-size: 34px; line-height: 1.38; font-weight: 400; color: var(--fg); }
+:is(.reveal.deck, .thumb-deck, .export-deck) .qfoot { position: absolute; right: 32px; bottom: 18px; max-width: 70%; font-size: 15px; line-height: 1.2; color: var(--muted); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; z-index: 1; }
 :is(.reveal.deck, .thumb-deck, .export-deck) section[data-va="center"] { justify-content: center; }
 :is(.reveal.deck, .thumb-deck, .export-deck) section[data-inverse] { --fg: var(--inv-fg); --accent: var(--inv-accent); --muted: var(--inv-fg); --code: rgba(127,127,127,.18); --hl: rgba(127,127,127,.3); }
 .thumb-deck > section, .export-deck > section { display: flex; position: relative; }
@@ -476,6 +477,12 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
         </div>
         <div class="msg" id="imgMsg" role="status"></div>
         <div class="gal" id="gal"></div>
+      </div>
+      <div>
+        <h2>Piè di pagina</h2>
+        <div class="opt"><label for="ftOn">Autore e titolo in basso a destra</label><input type="checkbox" id="ftOn"></div>
+        <div class="opt"><label for="ftAuthor">Autore</label><input type="text" id="ftAuthor" class="title-in" style="max-width:230px;border-color:var(--ui-line)" placeholder="Nome Cognome" maxlength="120" spellcheck="false"></div>
+        <div class="opt"><label for="ftSkip">Non nella prima slide</label><input type="checkbox" id="ftSkip"></div>
       </div>
       <div>
         <h2>Slide</h2>
@@ -1060,7 +1067,7 @@ function quadroDrawArrows(sec) {
 
   /* ---------- annulla / ripeti ---------- */
   let hist = [], hi = -1, histTimer = 0;
-  const histCore = () => JSON.stringify([state.title, state.theme, state.slides]);
+  const histCore = () => JSON.stringify([state.title, state.theme, state.slides, state.footer]);
   function histUpdate() {
     const u = $('#btnUndo'), r = $('#btnRedo');
     if (u) u.disabled = hi <= 0;
@@ -1085,12 +1092,13 @@ function quadroDrawArrows(sec) {
     const o = JSON.parse(hist[hi].core);
     closeInline(false);
     hideShape();
-    state.title = o[0]; state.theme = o[1]; state.slides = o[2].map(normSlide);
+    state.title = o[0]; state.theme = o[1]; state.slides = o[2].map(normSlide); state.footer = normFooter(o[3]);
     state.slides[0].anim = false;
     cur = Math.max(0, Math.min(hist[hi].c, state.slides.length - 1));
     $('#deckTitle').value = state.title;
     updDocTitle();
     $('#themeSel').value = state.theme;
+    syncFooterUI();
     rebuildDeck(); renderThumbs(); loadEditor(); save(); histUpdate();
     if (ready) deck.slide(cur, 0);
   }
@@ -1108,6 +1116,23 @@ function quadroDrawArrows(sec) {
       tr: TRANSITIONS.includes(x.tr) ? x.tr : ''
     };
   }
+  function normFooter(f) {
+    f = f && typeof f === 'object' ? f : {};
+    return { on: f.on === undefined ? true : !!f.on, author: typeof f.author === 'string' ? f.author.slice(0, 120) : '', skipFirst: f.skipFirst === undefined ? true : !!f.skipFirst };
+  }
+  const escF = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  // piè di pagina: autore e titolo, in basso a destra
+  function footHTML(i) {
+    const f = state.footer;
+    if (!f || !f.on || (f.skipFirst && i === 0)) return '';
+    const t = [f.author, state.title].map(x => (x || '').trim()).filter(Boolean).join(' · ');
+    return t ? '<div class="qfoot" data-id="qfoot">' + escF(t) + '</div>' : '';
+  }
+  function syncFooterUI() {
+    const f = state.footer;
+    $('#ftOn').checked = f.on; $('#ftAuthor').value = f.author; $('#ftSkip').checked = f.skipFirst;
+    $('#ftAuthor').disabled = !f.on; $('#ftSkip').disabled = !f.on;
+  }
   function normalize(o) {
     const slides = Array.isArray(o && o.slides) && o.slides.length ? o.slides.map(normSlide) : [normSlide({ md: '# Nuova presentazione' })];
     slides[0].anim = false;
@@ -1119,7 +1144,8 @@ function quadroDrawArrows(sec) {
       title: typeof (o && o.title) === 'string' ? o.title : 'Senza titolo',
       theme: THEMES.includes(o && o.theme) ? o.theme : 'carta',
       slides,
-      assets
+      assets,
+      footer: normFooter(o && o.footer)
     };
   }
   let saveTimer = 0, forkMarked = false;
@@ -1181,7 +1207,7 @@ function quadroDrawArrows(sec) {
   function rebuildDeck() {
     const ids = chains();
     deckEl.dataset.deckTheme = state.theme;
-    slidesEl.innerHTML = state.slides.map((s, i) => `<section${sectionAttrs(s, ids[i], false)}>${html(s.md, true)}</section>`).join('');
+    slidesEl.innerHTML = state.slides.map((s, i) => `<section${sectionAttrs(s, ids[i], false)}>${html(s.md, true)}${footHTML(i)}</section>`).join('');
     if (!ready) return;
     deck.sync();
     deck.layout();
@@ -2026,6 +2052,7 @@ function quadroDrawArrows(sec) {
     $('#deckTitle').value = state.title;
     updDocTitle();
     $('#themeSel').value = state.theme;
+    syncFooterUI();
     rebuildDeck(); renderThumbs(); loadEditor(); save();
     histReset();
     deck.slide(0, 0);
@@ -2511,7 +2538,7 @@ function quadroDrawArrows(sec) {
   }
   // deck.md: testo semplice, una slide dopo l'altra, così i confronti di git si leggono
   function deckToMd(st) {
-    let out = '---\nquadro: 1\ntitle: ' + JSON.stringify(st.title) + '\ntheme: ' + st.theme + '\n---\n';
+    let out = '---\nquadro: 1\ntitle: ' + JSON.stringify(st.title) + '\ntheme: ' + st.theme + '\nfooter: ' + JSON.stringify(st.footer || {}) + '\n---\n';
     st.slides.forEach(s => {
       const o = {};
       if (s.anim) o.anim = true;
@@ -2531,6 +2558,8 @@ function quadroDrawArrows(sec) {
     if (tm) { try { o.title = JSON.parse(tm[1]); } catch (e) { o.title = tm[1]; } }
     const th = /^theme:\s*(\S+)/m.exec(fm[1]);
     if (th) o.theme = th[1];
+    const ft = /^footer:\s*(.*)$/m.exec(fm[1]);
+    if (ft) { try { o.footer = JSON.parse(ft[1]); } catch (e) { /* predefinito */ } }
     const parts = text.slice(fm[0].length).split(/^<!-- slide(?: (\{[^\n]*\}))? -->\n?/m);
     for (let i = 1; i < parts.length; i += 2) {
       let opt = {};
@@ -2667,7 +2696,10 @@ function quadroDrawArrows(sec) {
   optVA.addEventListener('change', () => { state.slides[cur].va = optVA.value; changed(true); });
   optBg.addEventListener('change', () => { state.slides[cur].bg = optBg.value; changed(true); });
   optTr.addEventListener('change', () => { state.slides[cur].tr = optTr.value; changed(true); });
-  $('#deckTitle').addEventListener('input', e => { state.title = e.target.value; updDocTitle(); save(); });
+  $('#deckTitle').addEventListener('input', e => { state.title = e.target.value; updDocTitle(); if (state.footer.on) changed(false); else save(); });
+  $('#ftOn').addEventListener('change', e => { state.footer.on = e.target.checked; syncFooterUI(); changed(true); });
+  $('#ftSkip').addEventListener('change', e => { state.footer.skipFirst = e.target.checked; changed(true); });
+  $('#ftAuthor').addEventListener('input', e => { state.footer.author = e.target.value; changed(false); });
   $('#themeSel').addEventListener('change', e => { state.theme = e.target.value; changed(true); });
   $('#chips').addEventListener('click', e => { const b = e.target.closest('[data-ins]'); if (b) insert(b.dataset.ins); });
   $('#btnAdd').onclick = addSlide;
@@ -2798,7 +2830,7 @@ function quadroDrawArrows(sec) {
   }
   function sectionsHTML(forThumb) {
     const ids = chains();
-    return state.slides.map((s, i) => `<section${sectionAttrs(s, forThumb ? null : ids[i], forThumb)}>${html(s.md)}</section>`).join('\n');
+    return state.slides.map((s, i) => `<section${sectionAttrs(s, forThumb ? null : ids[i], forThumb)}>${html(s.md)}${forThumb ? '' : footHTML(i)}</section>`).join('\n');
   }
   // riavvia da capo le immagini animate (SVG/GIF): il browser altrimenti ne tiene la timeline
   function quadroReplay(els) {
@@ -3081,7 +3113,7 @@ function quadroDrawArrows(sec) {
     try {
       for (let i = 0; i < state.slides.length; i++) {
         progress(i + 1, state.slides.length);
-        host.innerHTML = `<div class="deck export-deck" data-deck-theme="${state.theme}" style="width:1280px;height:720px;position:relative;overflow:hidden"><section${sectionAttrs(state.slides[i], null, true)}>${html(state.slides[i].md)}</section></div>`;
+        host.innerHTML = `<div class="deck export-deck" data-deck-theme="${state.theme}" style="width:1280px;height:720px;position:relative;overflow:hidden"><section${sectionAttrs(state.slides[i], null, true)}>${html(state.slides[i].md)}${footHTML(i)}</section></div>`;
         const frame = host.firstChild;
         quadroDrawArrows(frame.firstChild);
         await pdfFixes(frame);
@@ -3189,6 +3221,7 @@ function quadroDrawArrows(sec) {
   updDocTitle();
   $('#deckTitle').value = state.title;
   $('#themeSel').value = state.theme;
+  syncFooterUI();
   deckEl.classList.add('edit-all');
   rebuildDeck();
   renderThumbs();
