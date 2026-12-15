@@ -2847,6 +2847,16 @@ function quadroDrawArrows(sec) {
       });
     });
   }
+  // pulsante schermo intero dell'HTML esportato (compare muovendo il mouse; il tasto F funziona comunque)
+  const QFS_INIT = "(function(){var b=document.getElementById('qfs');if(!b)return;var de=document.documentElement;" +
+    "if(!(de.requestFullscreen||de.webkitRequestFullscreen)){b.remove();return}" +
+    "function on(){return document.fullscreenElement||document.webkitFullscreenElement}" +
+    "function tog(){if(on()){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}else{(de.requestFullscreen||de.webkitRequestFullscreen).call(de)}}" +
+    "b.onclick=function(e){e.stopPropagation();tog();b.blur()};" +
+    "function upd(){b.textContent=on()?'\\u2921':'\\u2922';b.title=on()?'Esci da schermo intero (Esc)':'Schermo intero (F)';b.setAttribute('aria-label',b.title)}" +
+    "document.addEventListener('fullscreenchange',upd);document.addEventListener('webkitfullscreenchange',upd);upd();" +
+    "var t;function show(){b.classList.add('on');clearTimeout(t);t=setTimeout(function(){b.classList.remove('on')},2200)}" +
+    "document.addEventListener('mousemove',show);document.addEventListener('touchstart',show,{passive:true});show();})();";
   const EXPORT_INIT = "var deck=new Reveal({width:1280,height:720,margin:0,minScale:0.05,maxScale:8,display:'flex',center:false,controls:true,progress:true,slideNumber:false,hash:true,history:false,transition:'slide',backgroundTransition:'fade',autoAnimate:true,autoAnimateEasing:'ease',autoAnimateDuration:0.9,autoAnimateStyles:" + JSON.stringify(AA_STYLES) + ",fragments:true,viewDistance:50,mobileViewDistance:50,pdfMaxPagesPerSlide:1});" +
     "deck.initialize().then(function(){var d=function(){document.querySelectorAll('.reveal .slides section').forEach(function(s){try{quadroDrawArrows(s)}catch(e){}})};d();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(d);quadroReplay([deck.getCurrentSlide()]);deck.on('slidechanged',function(e){quadroReplay([e.currentSlide])});deck.on('fragmentshown',function(e){quadroReplay(e.fragments||[e.fragment])});});";
   async function buildHTML() {
@@ -2858,10 +2868,11 @@ function quadroDrawArrows(sec) {
       '<title>' + escT(state.title) + '</title>' +
       '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">' +
       '<style>' + css('css-reset') + '</style><style>' + css('css-reveal') + '</style><style>' + css('css-katex') + '</style><style>' + css('css-slides') + '</style>' +
-      '<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}</style></head><body>' +
+      '<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}#qfs{position:fixed;left:14px;bottom:14px;z-index:40;width:38px;height:38px;border-radius:9px;border:0;background:rgba(0,0,0,.5);color:#fff;font:20px/1 system-ui,sans-serif;cursor:pointer;opacity:0;transition:opacity .25s}#qfs.on,#qfs:focus-visible{opacity:1}html.print-pdf #qfs{display:none}@media print{#qfs{display:none}}</style></head><body>' +
+      '<button id="qfs" type="button" aria-label="Schermo intero" title="Schermo intero (F)">⤢</button>' +
       '<div class="reveal deck" data-deck-theme="' + state.theme + '"><div class="slides">\n' + sectionsHTML(false) + '\n</div></div>' +
       '<script type="application/json" id="quadro-deck">' + JSON.stringify(state).replace(/</g, '\\u003c') + '<\/script>' +
-      '<script>' + js + '<\/script><script>var quadroArrowSeq=0;' + quadroDrawArrows.toString() + ';' + quadroReplay.toString() + ';' + EXPORT_INIT + '<\/script></body></html>\n';
+      '<script>' + js + '<\/script><script>var quadroArrowSeq=0;' + quadroDrawArrows.toString() + ';' + quadroReplay.toString() + ';' + EXPORT_INIT + '<\/script><script>' + QFS_INIT + '<\/script></body></html>\n';
   }
   function makePdf(pages) {
     const enc = new TextEncoder(), parts = [], offs = [];
