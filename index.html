@@ -3054,6 +3054,7 @@ function quadroDrawArrows(sec) {
 
   /* ---------- PDF: ciò che html2canvas disegna male ---------- */
   const PDF_STYLE = '.export-deck ul, .export-deck ol { list-style: none !important; }' +
+    '.export-deck .katex { white-space: nowrap !important; }' +
     '.export-deck li { position: relative; }' +
     '.export-deck ul > li::before { content: ""; position: absolute; left: -.8em; top: .52em; width: .36em; height: .36em; border-radius: 50%; background: var(--accent); }' +
     '.export-deck ul ul > li::before { background: transparent; border: .1em solid var(--accent); box-sizing: border-box; }' +
@@ -3186,7 +3187,8 @@ function quadroDrawArrows(sec) {
   // riquadro che contiene davvero tutta la formula: l'unione di .katex-html e di tutti i suoi discendenti (frazioni, delimitatori alti)
   function mathBox(root) {
     let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
-    [root].concat(Array.prototype.slice.call(root.querySelectorAll('*'))).forEach(n => {
+    // solo i discendenti: la radice di una formula in display è un blocco largo come la colonna e ne falserebbe la posizione
+    Array.prototype.slice.call(root.querySelectorAll('*')).forEach(n => {
       const q = n.getBoundingClientRect();
       if (q.width < 0.5 && q.height < 0.5) return;
       l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
