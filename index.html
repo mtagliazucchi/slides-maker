@@ -2092,7 +2092,7 @@ function quadroDrawArrows(sec) {
       const st = r.getAttribute('style') || '';
       if (st.indexOf('top:') >= 0 || !bottom) return;
       if (st.indexOf('font-size') < 0 || r.dataset.qfs) { r.style.fontSize = (18 / sc) + 'px'; r.dataset.qfs = '1'; }
-      r.style.bottom = Math.max(0, (sb - bottom + 2) / sc) + 'px';
+      r.style.bottom = ((sb - bottom + 2) / sc) + 'px';
     });
   }
   function clearRefs() { slidesEl.querySelectorAll('.ref').forEach(r => { const st = r.getAttribute('style') || ''; if (st.indexOf('top:') < 0) { if (r.dataset.qfs) { r.style.fontSize = ''; delete r.dataset.qfs; } r.style.bottom = ''; } }); }
@@ -2987,7 +2987,7 @@ function quadroDrawArrows(sec) {
   const QFT_INIT = "(function(){var f=document.getElementById('qft');if(!f)return;" +
     "function place(){var s=deck.getCurrentSlide();if(!s)return;var sc=deck.getScale()||1,fb=f.style.display==='none'?0:f.getBoundingClientRect().bottom;" +
     "if(!fb){var bs=document.querySelectorAll('.reveal .controls button'),B=0;for(var i=0;i<bs.length;i++){var q=bs[i].getBoundingClientRect();if(q.width)B=Math.max(B,q.bottom)}fb=B?B-6:innerHeight-22}" +
-    "var rs=s.querySelectorAll('.ref'),sb=s.getBoundingClientRect().bottom;for(var k=0;k<rs.length;k++){var r=rs[k],st=r.getAttribute('style')||'';if(st.indexOf('top:')>=0)continue;if(st.indexOf('font-size')<0||r.getAttribute('data-qfs')){r.style.fontSize=(18/sc)+'px';r.setAttribute('data-qfs','1')}r.style.bottom=Math.max(0,(sb-fb+2)/sc)+'px'}}" +
+    "var rs=s.querySelectorAll('.ref'),sb=s.getBoundingClientRect().bottom;for(var k=0;k<rs.length;k++){var r=rs[k],st=r.getAttribute('style')||'';if(st.indexOf('top:')>=0)continue;if(st.indexOf('font-size')<0||r.getAttribute('data-qfs')){r.style.fontSize=(18/sc)+'px';r.setAttribute('data-qfs','1')}r.style.bottom=((sb-fb+2)/sc)+'px'}}" +
     "function pos(){var bs=document.querySelectorAll('.reveal .controls button');var L=1e9,T=1e9,B=0;for(var i=0;i<bs.length;i++){var q=bs[i].getBoundingClientRect();if(!q.width)continue;L=Math.min(L,q.left);T=Math.min(T,q.top);B=Math.max(B,q.bottom)}if(L>=1e9)return;" +
     "f.style.right=(innerWidth-L+14)+'px';f.style.bottom=(innerHeight-B+(B-T)/2-22)+'px';f.style.maxWidth=Math.max(80,L-40)+'px';place()}" +
     "function upd(){var s=deck.getCurrentSlide();var t=s&&s.getAttribute('data-foot')||'';f.textContent=t;f.style.display=t?'':'none';f.style.color=s&&s.hasAttribute('data-inverse')?'var(--inv-fg)':'';pos()}" +
