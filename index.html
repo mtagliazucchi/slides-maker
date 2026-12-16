@@ -694,7 +694,8 @@ details p { margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; }
 <div class="overlay" id="expDlg" hidden>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="expTitle">
     <h2 id="expTitle">Esporta</h2>
-    <p><b>PDF:</b> una pagina 16:9 per slide, con formule, frecce e immagini come nel palco. Le pagine sono immagini, quindi il testo non si seleziona. I passi di un elenco compaiono tutti insieme.</p>
+    <p><b>PDF:</b> una pagina 16:9 per slide, con formule, frecce e immagini come nel palco. Le pagine sono immagini, quindi il testo non si seleziona. I passi (frammenti) compaiono tutti insieme, a meno che tu non spunti l'opzione qui sotto.</p>
+    <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0 2px"><input type="checkbox" id="expSteps" style="margin-top:3px"><span><b>Un passo per pagina</b>: ogni frammento diventa una pagina in più (la slide con 3 passi occupa 4 pagine). Il numero in basso resta quello della slide.</span></label>
     <p><b>HTML:</b> un solo file con la presentazione completa, animazioni comprese, che si apre in qualsiasi browser anche senza rete. I font del tema vengono scaricati da Google Fonts se c'è la rete; senza rete si usano font di sistema. Per un PDF con testo selezionabile apri il file HTML aggiungendo <b>?print-pdf</b> all'indirizzo e stampa dal browser.</p>
     <div class="msg" id="expMsg" role="status"></div>
     <div class="row">
@@ -3236,6 +3237,7 @@ function quadroDrawArrows(sec) {
         ov.src = cv.toDataURL('image/png');
         ov.style.cssText = 'position:absolute;z-index:50;pointer-events:none;left:' + (R.left - fr.left - pad) + 'px;top:' + (R.top - fr.top - pad) + 'px;width:' + w + 'px;height:' + h + 'px;';
         ov.dataset.mathOverlay = '1';
+        ov._src = el;
         frame.append(ov);
         html.style.visibility = 'hidden';
       } catch (e) { /* se non riesce lascio la formula com'è */ }
@@ -3262,7 +3264,18 @@ function quadroDrawArrows(sec) {
     await rasterMath(frame);
   }
 
-  async function buildPDF(progress) {
+  // come Reveal: prima i frammenti con data-fragment-index (a gruppi, in ordine), poi quelli senza indice uno per volta
+  function fragmentGroups(frame) {
+    const ordered = [], unordered = [];
+    frame.querySelectorAll('.fragment').forEach(el => {
+      if (el.hasAttribute('data-fragment-index')) {
+        const i = +el.getAttribute('data-fragment-index');
+        (ordered[i] = ordered[i] || []).push(el);
+      } else unordered.push([el]);
+    });
+    return ordered.filter(Boolean).concat(unordered);
+  }
+  async function buildPDF(progress, pdfSteps) {
     if (!window.html2canvas) await loadScript(CFGX.html2canvas);
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     const host = document.createElement('div');
@@ -3292,21 +3305,41 @@ function quadroDrawArrows(sec) {
         // html2canvas disegna male lo sfondo di un elemento in linea spezzato su due righe: lo togliamo solo lì
         frame.querySelectorAll('code, mark').forEach(c => { if (!c.closest('pre') && c.getClientRects().length > 1) { c.style.background = 'none'; c.style.padding = '0'; } });
         await new Promise(r => requestAnimationFrame(() => r()));
-        // rettangoli dei link, in pixel della slide (1280 × 720): diventano aree cliccabili nel PDF
-        const fr = frame.getBoundingClientRect(), links = [];
-        frame.querySelectorAll('a[href]').forEach(el => {
-          const u = el.href;
-          if (!/^(https?:|mailto:)/i.test(u)) return;
-          Array.prototype.forEach.call(el.getClientRects(), r => {
-            if (r.width > 1 && r.height > 1) {
-              const x0 = Math.max(0, r.left - fr.left), y0 = Math.max(0, r.top - fr.top), x1 = Math.min(1280, r.right - fr.left), y1 = Math.min(720, r.bottom - fr.top);
-              if (x1 - x0 > 1 && y1 - y0 > 1) links.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, url: u });
-            }
+        const shoot = async () => {
+          // rettangoli dei link, in pixel della slide (1280 × 720): diventano aree cliccabili nel PDF
+          const fr = frame.getBoundingClientRect(), links = [];
+          frame.querySelectorAll('a[href]').forEach(el => {
+            const u = el.href;
+            if (getComputedStyle(el).visibility === 'hidden') return;
+            if (!/^(https?:|mailto:)/i.test(u)) return;
+            Array.prototype.forEach.call(el.getClientRects(), r => {
+              if (r.width > 1 && r.height > 1) {
+                const x0 = Math.max(0, r.left - fr.left), y0 = Math.max(0, r.top - fr.top), x1 = Math.min(1280, r.right - fr.left), y1 = Math.min(720, r.bottom - fr.top);
+                if (x1 - x0 > 1 && y1 - y0 > 1) links.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, url: u });
+              }
+            });
           });
-        });
-        const canvas = await html2canvas(frame, { scale: 1.5, backgroundColor: '#ffffff', logging: false, windowWidth: 1280, windowHeight: 720 });
-        const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.92));
-        pages.push({ jpg: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height, links });
+          const canvas = await html2canvas(frame, { scale: 1.5, backgroundColor: '#ffffff', logging: false, windowWidth: 1280, windowHeight: 720 });
+          const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.92));
+          pages.push({ jpg: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height, links });
+        };
+        // frammenti: con l'opzione "un passo per pagina" ogni passo diventa una pagina; la numerazione resta quella della slide
+        const groups = pdfSteps ? fragmentGroups(frame) : [];
+        if (!groups.length) await shoot();
+        else {
+          const fragEls = [].concat.apply([], groups);
+          for (let k = 0; k <= groups.length; k++) {
+            const shown = new Set([].concat.apply([], groups.slice(0, k)));
+            fragEls.forEach(el => { el.style.visibility = shown.has(el) ? '' : 'hidden'; });
+            // le formule rasterizzate sono immagini a parte: seguono il frammento che le contiene
+            frame.querySelectorAll('img[data-math-overlay]').forEach(ov => {
+              const f = ov._src && ov._src.closest('.fragment');
+              ov.style.visibility = f && fragEls.indexOf(f) >= 0 && !shown.has(f) ? 'hidden' : '';
+            });
+            await new Promise(r => requestAnimationFrame(() => r()));
+            await shoot();
+          }
+        }
       }
     } finally { host.remove(); }
     return makePdf(pages);
@@ -3347,7 +3380,7 @@ function quadroDrawArrows(sec) {
         expSay('Preparo il file…');
         await saveFile(slug() + '.html', new Blob([await buildHTML()], { type: 'text/html' }));
       } else {
-        const blob = await buildPDF((i, n) => expSay('Disegno la slide ' + i + ' di ' + n + '…'));
+        const blob = await buildPDF((i, n) => expSay('Disegno la slide ' + i + ' di ' + n + '…'), $('#expSteps').checked);
         await saveFile(slug() + '.pdf', blob);
       }
     } catch (e) {
