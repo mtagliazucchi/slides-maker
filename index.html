@@ -2069,7 +2069,7 @@ function quadroDrawArrows(sec) {
     stageEl.querySelectorAll('.reveal .controls button').forEach(b => { const q = b.getBoundingClientRect(); if (!q.width) return; L = Math.min(L, q.left); T = Math.min(T, q.top); B = Math.max(B, q.bottom); });
     if (L >= 1e9) { presFootEl.style.right = '150px'; presFootEl.style.bottom = '30px'; presFootEl.style.maxWidth = ''; return; }
     presFootEl.style.right = (sr.right - L + 14) + 'px';
-    presFootEl.style.bottom = (sr.bottom - B + (B - T) / 2 - 11) + 'px';
+    presFootEl.style.bottom = (sr.bottom - B + (B - T) / 2 - 22) + 'px';
     presFootEl.style.maxWidth = Math.max(80, L - sr.left - 40) + 'px';
   }
   function setPresent(on) {
@@ -2961,7 +2961,7 @@ function quadroDrawArrows(sec) {
   // pulsante schermo intero dell'HTML esportato (compare muovendo il mouse; il tasto F funziona comunque)
   const QFT_INIT = "(function(){var f=document.getElementById('qft');if(!f)return;" +
     "function pos(){var bs=document.querySelectorAll('.reveal .controls button');var L=1e9,T=1e9,B=0;for(var i=0;i<bs.length;i++){var q=bs[i].getBoundingClientRect();if(!q.width)continue;L=Math.min(L,q.left);T=Math.min(T,q.top);B=Math.max(B,q.bottom)}if(L>=1e9)return;" +
-    "f.style.right=(innerWidth-L+14)+'px';f.style.bottom=(innerHeight-B+(B-T)/2-11)+'px';f.style.maxWidth=Math.max(80,L-40)+'px'}" +
+    "f.style.right=(innerWidth-L+14)+'px';f.style.bottom=(innerHeight-B+(B-T)/2-22)+'px';f.style.maxWidth=Math.max(80,L-40)+'px'}" +
     "function upd(){var s=deck.getCurrentSlide();var t=s&&s.getAttribute('data-foot')||'';f.textContent=t;f.style.display=t?'':'none';f.style.color=s&&s.hasAttribute('data-inverse')?'var(--inv-fg)':'';pos()}" +
     "deck.on('slidechanged',upd);deck.on('resize',pos);addEventListener('resize',pos);setTimeout(upd,50);setTimeout(upd,600);})();";
   const QFS_INIT = "(function(){var b=document.getElementById('qfs');if(!b)return;var de=document.documentElement;" +
